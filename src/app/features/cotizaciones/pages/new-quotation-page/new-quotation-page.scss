@@ -212,7 +212,20 @@
 }
 
 :host ::ng-deep .equipment-table .mat-column-quantity {
-  width: 76px;
+  width: 120px;
+}
+
+:host ::ng-deep .equipment-table .mat-column-quantity .mat-mdc-text-field-wrapper {
+  padding-inline: 8px;
+}
+
+:host ::ng-deep .equipment-table .mat-column-quantity .mat-mdc-form-field-infix {
+  min-width: 0;
+}
+
+:host ::ng-deep .equipment-table .mat-column-quantity input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 :host ::ng-deep .equipment-table .mat-column-unitPrice,
