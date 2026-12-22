@@ -821,7 +821,8 @@ export class NewQuotationPageComponent {
       return;
     }
 
-    if (this.suppressFreightAutoApply) {
+    // En edición se conserva el importe guardado aunque las zonas lleguen después.
+    if (this.isEditMode || this.suppressFreightAutoApply) {
       this.lastAutoAppliedZoneId = match.id;
       return;
     }

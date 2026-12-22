@@ -367,6 +367,41 @@ describe('Quotation form', () => {
     expect(page.summary().discount).toBe(123.45);
   });
 
+  it.each([
+    ['orderId', 300],
+    ['quotationId', 300],
+    ['quotationId', 0],
+  ] as const)('preserves saved freight when zones arrive late for %s with freight %i', async (param, freight) => {
+    const neighborhood = 'Lomas de Angelópolis';
+    const quotation = {
+      clientInfo: { fullName: 'Ana', phoneNumber: '5512345678', birthDate: null,
+        address: 'Calle 1', neighborhood, reference: '', deliveryInstructions: '' },
+      schedule: { deliveryDate: '2026-12-23', eventDate: '2026-12-24', collectionDate: '2026-12-25' },
+      logistics: { freight, securityDeposit: 0, applyTax: false },
+      equipmentItems: [],
+      summary: { freight, discount: 0, advancePayment: 0 },
+    };
+    TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: {
+      paramMap: convertToParamMap({ [param]: '001' }), queryParamMap: convertToParamMap({}),
+    } } });
+    const loadRecord = vi.fn().mockResolvedValue({ quotation });
+    TestBed.overrideProvider(OrderRecordsService, { useValue: { loadOrderById: loadRecord } });
+    TestBed.overrideProvider(QuotationRecordsService, { useValue: { loadQuotationById: loadRecord } });
+    const fixture = TestBed.createComponent(NewQuotationPageComponent);
+    await fixture.whenStable();
+    const page = fixture.componentInstance;
+    expect(loadRecord).toHaveBeenCalledWith('001');
+    expect(page.summary().freight).toBe(freight);
+
+    page.freightZones.set([{ id: 1, name: neighborhood, price: 200, notes: '' }]);
+    page.clientInfoForm.controls.reference.setValue('Portón azul');
+    expect(page.logisticsForm.controls.freight.value).toBe(freight);
+    expect(page.summary().freight).toBe(freight);
+
+    page.logisticsForm.controls.freight.setValue(350);
+    expect(page.summary().freight).toBe(350);
+  });
+
   it('keeps pickup freight at zero despite neighborhood changes and restores home delivery', async () => {
     const fixture = TestBed.createComponent(NewQuotationPageComponent);
     await fixture.whenStable();
