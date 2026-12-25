@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
+import { environment } from '../../environments/environment';
+
 /**
  * Formatea el titulo de la pestania como "CRYSTAL | <SECCION>".
  * La seccion sale del `title` de la ruta activa (en mayusculas).
@@ -12,8 +14,7 @@ export class CrystalTitleStrategy extends TitleStrategy {
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
     const pageTitle = this.buildTitle(snapshot);
-    this.title.setTitle(
-      pageTitle ? `CRYSTAL | ${pageTitle.toUpperCase()}` : 'CRYSTAL',
-    );
+    const brand = environment.staging ? 'CRYSTAL · PRUEBAS' : 'CRYSTAL';
+    this.title.setTitle(pageTitle ? `${brand} | ${pageTitle.toUpperCase()}` : brand);
   }
 }

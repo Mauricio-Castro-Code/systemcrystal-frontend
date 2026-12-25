@@ -7,8 +7,9 @@ import { LoginCredentials } from '../../features/auth/models/login-credentials.m
 import { RegisterCredentials } from '../../features/auth/models/register-credentials.model';
 import { UserSession } from '../models/user-session.model';
 import { API_BASE_URL } from '../config/api.config';
+import { environment } from '../../../environments/environment';
 
-const ORDERFLOW_SESSION_KEY = 'orderflow.session';
+const ORDERFLOW_SESSION_KEY = environment.staging ? 'orderflow.staging.session' : 'orderflow.session';
 
 @Injectable({
   providedIn: 'root',

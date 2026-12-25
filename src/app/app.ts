@@ -3,6 +3,8 @@ import { NavigationError, Router, RouterOutlet } from '@angular/router';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter } from 'rxjs/operators';
 
+import { environment } from '../environments/environment';
+
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],
@@ -11,6 +13,7 @@ import { filter } from 'rxjs/operators';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App {
+  readonly staging = environment.staging;
   private readonly router = inject(Router);
   private readonly swUpdate = inject(SwUpdate);
 
