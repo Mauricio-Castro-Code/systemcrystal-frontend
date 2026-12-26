@@ -52,13 +52,14 @@ describe('Notas activas', () => {
       'por-recoger',
       'entregado',
       'cliente-entrega',
-      'por-cobrar',
     ]);
     expect(page.filteredRecords().map((r) => r.orderId)).toEqual([scheduled.orderId]);
-    for (const term of [' SOFIA ', '0002', 'Bruno', 'por cobrar']) {
+    for (const term of [' SOFIA ', '0002', 'Bruno', 'en ruta']) {
       page.searchControl.setValue(term);
       expect(page.filteredRecords().map((r) => r.orderId)).toEqual([onRoute.orderId]);
     }
+    page.searchControl.setValue('por cobrar');
+    expect(page.filteredRecords()).toHaveLength(0);
     page.searchControl.setValue('');
     expect(page.filteredRecords()[0].orderId).toBe(scheduled.orderId);
     page.searchControl.setValue('Ana');
@@ -78,9 +79,10 @@ describe('Notas activas', () => {
     await refresh;
     expect(page.filteredRecords()).toHaveLength(0);
     expect(page.selectedCount()).toBe(0);
-    expect(page.tabs().map((tab) => tab.count)).toEqual([1, 0, 1, 0, 1]);
+    expect(page.tabs().map((tab) => tab.count)).toEqual([1, 0, 1, 0]);
     page.selectFolder('entregado');
     expect(page.filteredRecords()[0].orderId).toBe(onRoute.orderId);
+    expect(page.filteredRecords()[0].billingStatus).toBe('POR_COBRAR');
     await service.refreshDeliveries();
     http.expectNone(ordersUrl + 'deliveries/');
   });

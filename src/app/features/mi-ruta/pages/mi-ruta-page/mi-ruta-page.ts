@@ -40,18 +40,35 @@ export class MiRutaPageComponent {
   );
   readonly today = signal('');
   readonly notes = signal<DriverNote[]>([]);
-  readonly filter = signal('Todas');
+  readonly filter = signal('Por firmar');
+  readonly query = signal('');
   readonly pending = computed(() => this.notes().filter((n) => !n.signed).length);
   readonly tabs = computed(() => [
-    { title: 'Todas', count: this.notes().length },
     { title: 'Por firmar', count: this.pending() },
     { title: 'Firmadas', count: this.notes().length - this.pending() },
   ]);
-  readonly visible = computed(() =>
-    this.notes().filter(
-      (n) => this.filter() === 'Todas' || n.signed === (this.filter() === 'Firmadas'),
-    ),
-  );
+  readonly visible = computed(() => {
+    const normalize = (s: string) =>
+      s
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+    const query = normalize(this.query());
+    return this.notes().filter((note) =>
+      query
+        ? [note.orderId, note.clientName, note.neighborhood].some(
+            (value) => value && normalize(value).includes(query),
+          )
+        : note.signed === (this.filter() === 'Firmadas'),
+    );
+  });
+
+  selectTab(title: string) {
+    this.query.set('');
+    this.filter.set(title);
+  }
+
   readonly active = signal<DriverNote | null>(null);
   readonly mode = signal<'list' | 'pdf' | 'sign'>('list');
   readonly pdf = signal<Blob | null>(null);
@@ -103,6 +120,7 @@ export class MiRutaPageComponent {
 
   list() {
     if (this.saving()) return;
+    if (this.justSigned()) this.selectTab('Por firmar');
     this.active.set(null);
     this.mode.set('list');
     this.pdf.set(null);

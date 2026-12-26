@@ -18,7 +18,6 @@ export const NOTE_FOLDER_OPTIONS = [
   { key: 'por-recoger', label: 'En ruta' },
   { key: 'entregado', label: 'Entregados' },
   { key: 'cliente-entrega', label: 'Cliente entrega' },
-  { key: 'por-cobrar', label: 'Por cobrar' },
 ] as const satisfies readonly NoteFolderOption[];
 
 export type ActiveFolderKey = (typeof NOTE_FOLDER_OPTIONS)[number]['key'];

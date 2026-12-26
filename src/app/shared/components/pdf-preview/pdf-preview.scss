@@ -34,7 +34,7 @@ p {
 }
 .driver-paper {
   overflow: auto;
-  max-height: calc(100dvh - 294px);
+  max-height: max(14rem, calc(100dvh - 244px - env(safe-area-inset-bottom)));
   border-radius: 7px;
   box-shadow: 0 3px 16px #1d2f5814;
   border: 1px solid #dce3eb;
@@ -60,7 +60,7 @@ p {
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
-  min-height: 36px;
+  min-height: 48px;
 }
 .zoom {
   border: 1px solid #dce3eb;

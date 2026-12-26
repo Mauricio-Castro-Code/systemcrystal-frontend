@@ -166,10 +166,6 @@
   font-size: 0.875rem;
 }
 
-.order-records-table__mobile-status {
-  display: none;
-}
-
 .order-records-page__table-wrap {
   overflow-x: auto;
 }
@@ -200,12 +196,6 @@
 
 .order-records-table__print-toggle--printed {
   color: var(--of-accent-strong);
-}
-
-.order-records-table__folders {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
 }
 
 .order-records-table__folder-chip {
@@ -269,99 +259,6 @@
 
 :host ::ng-deep .mat-mdc-paginator {
   background: transparent;
-}
-
-@media (max-width: 959px) {
-  .order-records-page {
-    padding-top: 1.5rem;
-  }
-
-  .order-records-page__toolbar {
-    flex-direction: column;
-  }
-
-  .order-records-page__search,
-  .order-records-page__sort {
-    width: 100%;
-  }
-}
-
-/* Movil: tabla compacta (sin carpetas ni fecha) para una lectura eficiente */
-@media (max-width: 600px) {
-  .order-records-page {
-    gap: 1rem;
-  }
-
-  .order-records-page__table-card {
-    padding: 0.75rem 0.6rem 0;
-  }
-
-  .order-records-page__tabs {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    row-gap: 0.25rem;
-  }
-
-  .order-records-page__tab {
-    grid-column: span 2;
-    flex-direction: column;
-    gap: 0.25rem;
-    font-size: 0.8rem;
-    padding: 0.5rem 0;
-  }
-
-  .order-records-page__tab:nth-child(n + 4) {
-    grid-column: span 3;
-    flex-direction: row;
-    min-height: 2.75rem;
-  }
-
-  .order-records-table {
-    table-layout: fixed;
-  }
-
-  .order-records-table tr {
-    display: grid;
-    grid-template-columns: 2.75rem 5rem minmax(0, 1fr) auto;
-    align-items: center;
-    height: auto;
-    min-height: 3rem;
-    border-bottom: 1px solid var(--of-border);
-  }
-
-  .order-records-table :is(td, th) {
-    border: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .order-records-table tr.mat-mdc-row {
-    padding-top: 0.65rem;
-  }
-
-  .order-records-table th.mat-column-actions {
-    display: none;
-  }
-
-  .order-records-table td.mat-column-actions {
-    grid-column: 1 / -1;
-    text-align: right;
-  }
-
-  .order-records-table__mobile-status {
-    display: block;
-    font-size: 0.75rem;
-    margin-top: 0.25rem;
-    color: var(--of-accent-strong);
-  }
-
-  .order-records-table .mat-column-folders,
-  .order-records-table .mat-column-deliveryDate {
-    display: none;
-  }
-
-  .order-records-table__actions {
-    gap: 0;
-  }
 }
 
 @media (min-width: 960px) {

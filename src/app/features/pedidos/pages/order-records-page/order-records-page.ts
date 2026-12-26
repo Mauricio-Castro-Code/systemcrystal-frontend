@@ -13,9 +13,11 @@ import {
 } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BreakpointObserver } from '@angular/cdk/layout';
+import { MatMenuModule } from '@angular/material/menu';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { firstValueFrom, fromEvent, interval, merge } from 'rxjs';
+import { firstValueFrom, fromEvent, interval, map, merge } from 'rxjs';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -55,13 +57,14 @@ import {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
+    MatMenuModule,
     MatPaginatorModule,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,
   ],
   templateUrl: './order-records-page.html',
-  styleUrl: './order-records-page.scss',
+  styleUrls: ['./order-records-page.scss', './order-records-mobile.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OrderRecordsPageComponent implements AfterViewInit {
@@ -84,6 +87,13 @@ export class OrderRecordsPageComponent implements AfterViewInit {
   readonly folderOptions = NOTE_FOLDER_OPTIONS;
   readonly sortOptions = NOTE_SORT_OPTIONS;
   readonly searchControl = new FormControl('', { nonNullable: true });
+  readonly compact = toSignal(
+    inject(BreakpointObserver)
+      .observe('(max-width: 959px)')
+      .pipe(map((state) => state.matches)),
+    { initialValue: false },
+  );
+  readonly mobileColumns = ['mobileNote'];
   readonly displayedColumns = [
     'select',
     'orderId',
@@ -124,7 +134,7 @@ export class OrderRecordsPageComponent implements AfterViewInit {
         record.clientName,
         record.operationalStatusLabel,
         record.assignedDriver?.name,
-        ...record.folderLabels,
+        this.folderOptions.find((option) => this.isInFolder(record, option.key))?.label,
       ].some((field) => field && this.normalizeSearch(field).includes(searchTerm));
     });
 
@@ -309,6 +319,10 @@ export class OrderRecordsPageComponent implements AfterViewInit {
     }
   }
 
+  clearSelection(): void {
+    this.selectedOrderIds.set(new Set());
+  }
+
   isOrderSelected(orderId: string): boolean {
     return this.selectedOrderIds().has(orderId);
   }
@@ -383,6 +397,7 @@ export class OrderRecordsPageComponent implements AfterViewInit {
 
     const dialogRef = this.dialog.open(AssignDriverDialogComponent, {
       width: '520px',
+      maxWidth: '94vw',
       autoFocus: false,
       data: {
         drivers,

@@ -39,6 +39,8 @@
           [value]="name()"
           (input)="name.set($any($event.target).value)"
           autocomplete="off"
+          enterkeyhint="done"
+          (keydown.enter)="$any($event.target).blur()"
           maxlength="100"
           [disabled]="saving()"
         />
@@ -67,8 +69,8 @@
           ></canvas>
         </div>
         <p class="blurb">
-          Tu nombre y firma aparecerán en el recuadro <strong>«Nombre y Firma»</strong>, junto al
-          pagaré de la nota {{ note.orderId }}.
+          Al firmar confirmas la entrega. Tu nombre y firma se guardarán junto al pagaré de la nota
+          {{ note.orderId }}.
         </p>
         @if (error()) {
           <p role="alert">{{ error() }}</p>
@@ -126,28 +128,41 @@
         <mat-icon>refresh</mat-icon>
       </button>
     </div>
-    <p class="lead" role="status">
-      @if (loading()) {
-        Actualizando notas…
-      } @else if (!error() && notes().length) {
-        {{
-          pending() === 1
-            ? 'Te falta 1 firma.'
-            : pending()
-              ? 'Te faltan ' + pending() + ' firmas.'
-              : 'Todas tus notas están firmadas.'
-        }}
+    <div class="search">
+      <mat-icon>search</mat-icon>
+      <input
+        aria-label="Buscar en mis notas"
+        placeholder="Folio, cliente o colonia"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+        enterkeyhint="search"
+        (keydown.enter)="$any($event.target).blur()"
+        autocomplete="off"
+      />
+      @if (query()) {
+        <button class="icon" aria-label="Limpiar búsqueda" (click)="query.set('')">
+          <mat-icon>close</mat-icon>
+        </button>
       }
-    </p>
+    </div>
     <nav class="tabs" aria-label="Filtrar notas">
       @for (tab of tabs(); track tab.title) {
-        <button [attr.aria-pressed]="filter() === tab.title" (click)="filter.set(tab.title)">
+        <button
+          [attr.aria-pressed]="!query().trim() && filter() === tab.title"
+          (click)="selectTab(tab.title)"
+        >
           {{ tab.title }}<b>{{ tab.count }}</b>
         </button>
       }
     </nav>
+    @if (loading()) {
+      <p class="lead" role="status">Actualizando notas…</p>
+    } @else if (query().trim()) {
+      <p class="lead" role="status">Resultados en mis notas · {{ visible().length }}</p>
+    }
     @if (error()) {
       <p role="alert">{{ error() }}</p>
+      <button class="outline" (click)="refresh()">Reintentar</button>
     }
     @if (!loading() && !error()) {
       @for (note of visible(); track note.orderId) {
@@ -167,7 +182,7 @@
           </div>
           <div class="actions">
             <button class="outline" (click)="openPdf(note)">
-              <mat-icon>visibility</mat-icon>Ver PDF
+              <mat-icon>picture_as_pdf</mat-icon>{{ note.signed ? 'Ver PDF firmado' : 'Ver PDF' }}
             </button>
             @if (!note.signed) {
               <button class="primary" (click)="startSign(note)">
@@ -179,11 +194,13 @@
       } @empty {
         <div class="panel empty">
           {{
-            !notes().length
-              ? 'Aún no tienes notas asignadas.'
-              : filter() === 'Firmadas'
-                ? 'Aún no hay notas firmadas.'
-                : 'No tienes firmas pendientes.'
+            query().trim()
+              ? 'No hay notas que coincidan con tu búsqueda.'
+              : !notes().length
+                ? 'Aún no tienes notas asignadas.'
+                : filter() === 'Firmadas'
+                  ? 'Aún no hay notas firmadas.'
+                  : 'No tienes firmas pendientes.'
           }}
         </div>
       }

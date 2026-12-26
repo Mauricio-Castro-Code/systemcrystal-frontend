@@ -1,7 +1,7 @@
 @if (driverView() && signed()) {
-  <div class="signature">
+  <div class="signature" role="status">
     <mat-icon>check_circle_outline</mat-icon>
-    {{ focusOnSignature() ? 'Firma colocada en la nota' : 'Nota firmada' }}
+    {{ focusOnSignature() ? 'Entrega confirmada' : 'Nota firmada' }}
     <button (click)="showSignature()" [disabled]="loading()">Ver firma</button>
   </div>
 }
