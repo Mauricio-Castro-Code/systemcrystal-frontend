@@ -10,8 +10,8 @@ export const PEDIDOS_ROUTES: Routes = [
     children: [
       {
         path: 'logistica',
-        title: 'Logística',
-        loadComponent: () => import('../logistics/logistics-page').then(m => m.LogisticsPage),
+        pathMatch: 'full',
+        redirectTo: '/pedidos',
       },
       {
         path: 'registro',

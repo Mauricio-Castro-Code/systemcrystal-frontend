@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import { API_BASE_URL } from '../../../../core/config/api.config';
 import { AuthService } from '../../../../core/services/auth.service';
 import { OrderRecordsService } from '../../../../core/services/order-records.service';
+import { currentWindow } from './active-period';
 import { OrderRecordsPageComponent } from './order-records-page';
 
 describe('Notas activas', () => {
@@ -12,18 +13,25 @@ describe('Notas activas', () => {
   let http: HttpTestingController;
   let service: OrderRecordsService;
   const ordersUrl = API_BASE_URL + '/orders/';
-  const scheduled = { orderId: '0001-26', clientName: 'Ana', operationalStatus: 'PROGRAMADA' };
+  const quotation = { schedule: { deliveryDate: '2026-12-31', collectionDate: '2027-01-02' } };
+  const scheduled = {
+    quotation,
+    orderId: '0001-26',
+    clientName: 'Ana',
+    operationalStatus: 'PROGRAMADA',
+  };
   const onRoute = {
     orderId: '0002-26',
     clientName: 'Sofía',
     operationalStatus: 'EN_CAMINO',
-    assignedDriver: { id: 1, name: 'Bruno' },
+    quotation,
     billingStatus: 'POR_COBRAR',
   };
   const delivered = { ...onRoute, operationalStatus: 'ENTREGADO' };
 
   beforeEach(async () => {
     vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-01T04:00:00Z'));
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -50,7 +58,8 @@ describe('Notas activas', () => {
     http.verify();
   });
 
-  it('inicia en Programadas y busca en cualquier pestaña sin perder la anterior', () => {
+  it('filtra por estado y busca en cualquier pestaña sin perder la anterior', () => {
+    page.selectFolder('programada');
     expect(page.tabs().map((tab) => tab.key)).toEqual([
       'programada',
       'por-recoger',
@@ -58,7 +67,7 @@ describe('Notas activas', () => {
       'cliente-entrega',
     ]);
     expect(page.filteredRecords().map((r) => r.orderId)).toEqual([scheduled.orderId]);
-    for (const term of [' SOFIA ', '0002', 'Bruno', 'en ruta']) {
+    for (const term of [' SOFIA ', '0002', 'en ruta']) {
       page.searchControl.setValue(term);
       expect(page.filteredRecords().map((r) => r.orderId)).toEqual([onRoute.orderId]);
     }
@@ -97,21 +106,44 @@ describe('Notas activas', () => {
     http.expectNone(ordersUrl);
   });
 
-  it('detecta a los tres segundos una entrega asignada desde otra pantalla', async () => {
-    page.searchControl.setValue('Ana');
-    await vi.advanceTimersByTimeAsync(3000);
-    const check = http.expectOne(ordersUrl + 'deliveries/?sync=1');
-    await vi.advanceTimersByTimeAsync(3000);
-    http.expectNone(ordersUrl + 'deliveries/?sync=1');
-    check.flush({ [scheduled.orderId]: 'ENTREGADO', [onRoute.orderId]: 'EN_CAMINO' });
-    await vi.advanceTimersByTimeAsync(0);
-    http.expectOne(ordersUrl).flush([{ ...scheduled, operationalStatus: 'ENTREGADO' }, onRoute]);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(page.filteredRecords()[0].operationalStatus).toBe('ENTREGADO');
-    expect(page.searchControl.value).toBe('Ana');
-    expect(page.tabs().map((tab) => tab.count)).toEqual([0, 1, 1, 0]);
+  it('usa la fecha de México, incluye dos días adicionales y usa recolección para entregados', async () => {
+    expect(currentWindow()).toEqual({ today: '2026-12-31', end: '2027-01-02' });
+    const load = service.loadOrders(true);
+    const old = {
+      ...scheduled,
+      orderId: '0081-26',
+      clientName: 'Pasada',
+      quotation: { schedule: { deliveryDate: '2026-12-30' } },
+    };
+    const later = {
+      ...scheduled,
+      orderId: '0082-26',
+      quotation: { schedule: { deliveryDate: '2027-01-03' } },
+    };
+    const undated = { ...scheduled, orderId: '0083-26', quotation: {} };
+    const pickup = {
+      ...delivered,
+      quotation: { schedule: { deliveryDate: '2026-11-12', collectionDate: '2027-01-02' } },
+    };
+    http.expectOne(ordersUrl).flush([old, later, undated, pickup, scheduled]);
+    await load;
+    expect(page.periods().map((p) => p.count)).toEqual([2, 1, 2]);
+    expect(page.filteredRecords().map((r) => r.orderId)).toEqual([
+      scheduled.orderId,
+      pickup.orderId,
+    ]);
+    page.toggleSelectAll();
+    page.selectPeriod('later');
+    expect(page.selectedCount()).toBe(0);
+    expect(page.filteredRecords()[0].orderId).toBe(later.orderId);
+    page.searchControl.setValue('Pasada');
+    expect(page.filteredRecords()[0].orderId).toBe(old.orderId);
     page.searchControl.setValue('');
-    expect(page.filteredRecords()).toHaveLength(0);
+    expect(page.filteredRecords()[0].orderId).toBe(later.orderId);
+    page.selectPeriod('review');
+    expect(page.filteredRecords().map((r) => r.orderId)).toEqual([old.orderId, undated.orderId]);
+    await vi.advanceTimersByTimeAsync(3_000);
+    http.expectNone(ordersUrl + 'deliveries/?sync=1');
   });
 
   it('evita descargar la lista completa cuando no hay entregas nuevas', async () => {
