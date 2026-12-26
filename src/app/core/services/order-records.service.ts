@@ -94,6 +94,7 @@ export class OrderRecordsService {
       return;
     }
 
+    const generation = this.sessionState.generation();
     this.loadingState.set(true);
     this.errorState.set('');
 
@@ -104,14 +105,43 @@ export class OrderRecordsService {
         }),
       );
 
+      if (generation !== this.sessionState.generation()) return;
       this.recordsState.set(this.sortRecords(orders.map((order) => this.normalizeRecord(order))));
       this.loadedState.set(true);
     } catch (error) {
+      if (generation !== this.sessionState.generation()) return;
       this.errorState.set(
         this.resolveHttpError(error, 'No fue posible cargar las notas activas reales.'),
       );
     } finally {
-      this.loadingState.set(false);
+      if (generation === this.sessionState.generation()) this.loadingState.set(false);
+    }
+  }
+
+  private checkingDeliveries = false;
+
+  async refreshDeliveries(): Promise<void> {
+    const pending = (record: OrderRecord) =>
+      record.assignedDriver && !record.isCancelled && !record.officeClosed &&
+      record.operationalStatus !== 'ENTREGADO';
+    if (this.checkingDeliveries || this.loadingState() || !this.recordsState().some(pending)) return;
+
+    const generation = this.sessionState.generation();
+    this.checkingDeliveries = true;
+    try {
+      const delivered = new Set(await firstValueFrom(
+        this.http.get<string[]>(`${API_BASE_URL}/orders/deliveries/`, {
+          headers: this.requireAuthHeaders(),
+        }),
+      ));
+      if (generation !== this.sessionState.generation()) return;
+      if (this.recordsState().some((record) => pending(record) && delivered.has(record.orderId))) {
+        await this.loadOrders(true);
+      }
+    } catch {
+      // Keep the current list while offline. The next visible check will retry.
+    } finally {
+      this.checkingDeliveries = false;
     }
   }
 

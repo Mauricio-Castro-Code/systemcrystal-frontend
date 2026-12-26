@@ -1,0 +1,94 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { API_BASE_URL } from '../../../../core/config/api.config';
+import { AuthService } from '../../../../core/services/auth.service';
+import { OrderRecordsService } from '../../../../core/services/order-records.service';
+import { OrderRecordsPageComponent } from './order-records-page';
+
+describe('Notas activas', () => {
+  let page: OrderRecordsPageComponent;
+  let http: HttpTestingController;
+  let service: OrderRecordsService;
+  const ordersUrl = API_BASE_URL + '/orders/';
+  const scheduled = { orderId: '0001-26', clientName: 'Ana', operationalStatus: 'PROGRAMADA' };
+  const onRoute = {
+    orderId: '0002-26',
+    clientName: 'Sofía',
+    operationalStatus: 'EN_CAMINO',
+    assignedDriver: { id: 1, name: 'Bruno' },
+    billingStatus: 'POR_COBRAR',
+  };
+  const delivered = { ...onRoute, operationalStatus: 'ENTREGADO' };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: AuthService,
+          useValue: {
+            isAdmin: () => false,
+            canAssignDriver: () => false,
+            getAccessToken: () => 'test',
+          },
+        },
+      ],
+    });
+    service = TestBed.inject(OrderRecordsService);
+    http = TestBed.inject(HttpTestingController);
+    page = TestBed.createComponent(OrderRecordsPageComponent).componentInstance;
+    http.expectOne(ordersUrl).flush([scheduled, onRoute]);
+    await Promise.resolve();
+  });
+  afterEach(() => http.verify());
+
+  it('inicia en Programadas y busca en cualquier pestaña sin perder la anterior', () => {
+    expect(page.tabs().map((tab) => tab.key)).toEqual([
+      'programada',
+      'por-recoger',
+      'entregado',
+      'cliente-entrega',
+      'por-cobrar',
+    ]);
+    expect(page.filteredRecords().map((r) => r.orderId)).toEqual([scheduled.orderId]);
+    for (const term of [' SOFIA ', '0002', 'Bruno', 'por cobrar']) {
+      page.searchControl.setValue(term);
+      expect(page.filteredRecords().map((r) => r.orderId)).toEqual([onRoute.orderId]);
+    }
+    page.searchControl.setValue('');
+    expect(page.filteredRecords()[0].orderId).toBe(scheduled.orderId);
+    page.searchControl.setValue('Ana');
+    page.selectFolder('por-recoger');
+    expect(page.searchControl.value).toBe('');
+    expect(page.filteredRecords()[0].orderId).toBe(onRoute.orderId);
+  });
+
+  it('actualiza entregas, conserva cobranza y descarta selecciones que ya no se ven', async () => {
+    page.selectFolder('por-recoger');
+    page.toggleSelectAll();
+    expect(page.selectedCount()).toBe(1);
+    const refresh = service.refreshDeliveries();
+    http.expectOne(ordersUrl + 'deliveries/').flush([onRoute.orderId]);
+    await Promise.resolve();
+    http.expectOne(ordersUrl).flush([scheduled, delivered]);
+    await refresh;
+    expect(page.filteredRecords()).toHaveLength(0);
+    expect(page.selectedCount()).toBe(0);
+    expect(page.tabs().map((tab) => tab.count)).toEqual([1, 0, 1, 0, 1]);
+    page.selectFolder('entregado');
+    expect(page.filteredRecords()[0].orderId).toBe(onRoute.orderId);
+    await service.refreshDeliveries();
+    http.expectNone(ordersUrl + 'deliveries/');
+  });
+
+  it('evita descargar la lista completa cuando no hay entregas nuevas', async () => {
+    const refresh = service.refreshDeliveries();
+    http.expectOne(ordersUrl + 'deliveries/').flush([]);
+    await refresh;
+    http.expectNone(ordersUrl);
+  });
+});
