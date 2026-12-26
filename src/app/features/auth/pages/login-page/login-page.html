@@ -58,7 +58,7 @@
     </form>
 
     <button class="login-page__switch" type="button" (click)="setAuthMode('register')">
-      Registrar administrador
+      ¿Primera vez? Crear acceso
     </button>
 
   } @else {
@@ -106,7 +106,7 @@
           id="registration-key"
           type="password"
           formControlName="registrationKey"
-          placeholder="Clave de registro de administrador"
+          placeholder="Clave de registro"
           autocomplete="one-time-code"
         />
         @if (hasRegisterFieldError('registrationKey')) {
@@ -119,12 +119,12 @@
       }
 
       <button class="login-form__submit" type="submit" [disabled]="isSubmitting()">
-        {{ isSubmitting() ? 'Creando cuenta...' : 'Crear cuenta de administrador' }}
+        {{ isSubmitting() ? 'Creando acceso...' : 'Crear acceso' }}
       </button>
     </form>
 
     <button class="login-page__switch" type="button" (click)="setAuthMode('login')">
-      ¿Ya tienes acceso? Iniciar sesión
+      ¿Ya tienes acceso? Iniciar sesion
     </button>
   }
 

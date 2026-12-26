@@ -1,4 +1,3 @@
-import { currentWindow, serviceDate, periodOf, periods, Period } from './active-period';
 import { SectionExportButtonComponent } from '../../../../shared/components/section-export-button/section-export-button';
 import {
   AfterViewInit,
@@ -9,16 +8,13 @@ import {
   computed,
   effect,
   inject,
-  linkedSignal,
   signal,
 } from '@angular/core';
 import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { BreakpointObserver } from '@angular/cdk/layout';
-import { MatMenuModule } from '@angular/material/menu';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { firstValueFrom, fromEvent, interval, map, merge } from 'rxjs';
+import { firstValueFrom, startWith } from 'rxjs';
 
 import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -35,7 +31,11 @@ import { ConfirmService } from '../../../../shared/services/confirm.service';
 import { NotificationService } from '../../../../shared/services/notification.service';
 
 import { OrderOperationalStatus, OrderRecord } from '../../models/order-record.model';
-import { NOTE_FOLDER_OPTIONS, ActiveFolderKey } from '../../models/note-folder.model';
+import {
+  NOTE_FOLDER_OPTIONS,
+  NoteFolderKey,
+  NoteFolderOption,
+} from '../../models/note-folder.model';
 import { NOTE_SORT_OPTIONS, NoteSortKey } from '../../models/note-sort.model';
 import { OrderRecordsService } from '../../../../core/services/order-records.service';
 import { AuthService } from '../../../../core/services/auth.service';
@@ -58,14 +58,13 @@ import {
     MatFormFieldModule,
     MatIconModule,
     MatInputModule,
-    MatMenuModule,
     MatPaginatorModule,
     MatSelectModule,
     MatTableModule,
     MatTooltipModule,
   ],
   templateUrl: './order-records-page.html',
-  styleUrls: ['./order-records-page.scss', './order-records-mobile.scss', './active-period.scss'],
+  styleUrl: './order-records-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OrderRecordsPageComponent implements AfterViewInit {
@@ -86,18 +85,8 @@ export class OrderRecordsPageComponent implements AfterViewInit {
   readonly isImporting = signal(false);
 
   readonly folderOptions = NOTE_FOLDER_OPTIONS;
-  readonly sortOptions = NOTE_SORT_OPTIONS.map((option) => ({
-    ...option,
-    label: option.label.replace('Entrega', 'Fecha'),
-  }));
+  readonly sortOptions = NOTE_SORT_OPTIONS;
   readonly searchControl = new FormControl('', { nonNullable: true });
-  readonly compact = toSignal(
-    inject(BreakpointObserver)
-      .observe('(max-width: 959px)')
-      .pipe(map((state) => state.matches)),
-    { initialValue: false },
-  );
-  readonly mobileColumns = ['mobileNote'];
   readonly displayedColumns = [
     'select',
     'orderId',
@@ -118,62 +107,40 @@ export class OrderRecordsPageComponent implements AfterViewInit {
     { status: 'RECOGIDO', label: 'Recogido', icon: 'done_all' },
     { status: 'CLIENTE_ENTREGA', label: 'Cliente Entrega', icon: 'handshake' },
   ];
-  readonly selectedFolder = signal<ActiveFolderKey | null>(null);
-  readonly period = signal<Period>('soon');
-  readonly dates = signal(currentWindow());
-  readonly serviceDate = serviceDate;
-  readonly calendar = computed(() => {
-    const buckets: Record<Period, OrderRecord[]> = { soon: [], later: [], review: [] };
-    for (const row of this.orderRecordsService.orderRecords()) {
-      buckets[periodOf(row, this.dates())].push(row);
-    }
-    return buckets;
-  });
-  readonly periods = computed(() =>
-    periods.map((item) => ({ ...item, count: this.calendar()[item.key].length })),
-  );
-  readonly current = computed(() => this.calendar()[this.period()]);
-
-  readonly selectedSort = signal<NoteSortKey>('delivery-asc');
+  readonly selectedFolder = signal<NoteFolderKey>('all');
+  readonly selectedSort = signal<NoteSortKey>('id-desc');
   readonly searchTerm = signal('');
   readonly isLoading = this.orderRecordsService.isLoading;
   readonly errorMessage = this.orderRecordsService.errorMessage;
   readonly dataSource = new MatTableDataSource<OrderRecord>([]);
+  readonly selectedOrderIds = signal<Set<string>>(new Set());
   readonly isCollecting = signal(false);
   readonly togglingPrintedIds = signal<Set<string>>(new Set());
   readonly filteredRecords = computed(() => {
+    const records = this.orderRecordsService.orderRecords();
     const searchTerm = this.searchTerm();
-    const records = searchTerm ? this.orderRecordsService.orderRecords() : this.current();
     const selectedFolder = this.selectedFolder();
 
     const filteredRecords = records.filter((record) => {
-      if (!searchTerm) return !selectedFolder || this.isInFolder(record, selectedFolder);
-      return [
-        record.orderId,
-        record.clientName,
-        record.operationalStatusLabel,
-        record.quotation.clientInfo.neighborhood,
-        this.folderOptions.find((option) => this.isInFolder(record, option.key))?.label,
-      ].some((field) => field && this.normalizeSearch(field).includes(searchTerm));
+      const matchesSearch =
+        !searchTerm ||
+        record.orderId.toLowerCase().includes(searchTerm) ||
+        record.clientName.toLowerCase().includes(searchTerm) ||
+        record.folderLabels.some((folderLabel) => folderLabel.toLowerCase().includes(searchTerm));
+
+      const matchesFolder = selectedFolder === 'all' || record.folderKeys.includes(selectedFolder);
+
+      return matchesSearch && matchesFolder;
     });
 
     return this.sortRecords(filteredRecords, this.selectedSort());
   });
-  readonly tabs = computed(() =>
+  readonly folderCards = computed(() =>
     this.folderOptions.map((option) => ({
       ...option,
-      count: this.current().filter((record) => this.isInFolder(record, option.key)).length,
+      count: this.countRecordsForFolder(option),
     })),
   );
-  readonly selectedOrderIds = linkedSignal<OrderRecord[], Set<string>>({
-    source: this.filteredRecords,
-    computation: (records, previous) =>
-      new Set(
-        records
-          .filter((record) => previous?.value.has(record.orderId))
-          .map((record) => record.orderId),
-      ),
-  });
   readonly selectedCount = computed(() => this.selectedOrderIds().size);
   readonly allSelected = computed(() => {
     const visibleIds = this.filteredRecords().map((r) => r.orderId);
@@ -184,29 +151,18 @@ export class OrderRecordsPageComponent implements AfterViewInit {
   constructor() {
     effect(() => {
       this.dataSource.data = this.filteredRecords();
-    });
-
-    this.searchControl.valueChanges.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((value) => {
-      this.searchTerm.set(this.normalizeSearch(value));
       this.paginator?.firstPage();
     });
+
+    this.searchControl.valueChanges
+      .pipe(startWith(''), takeUntilDestroyed(this.destroyRef))
+      .subscribe((value) => {
+        this.searchTerm.set(value.trim().toLowerCase());
+      });
 
     // force=true: al entrar/volver a la pantalla siempre revalidamos contra el
     // backend (muestra lo cacheado al instante y refresca en segundo plano).
     void this.orderRecordsService.loadOrders(true);
-    interval(60_000)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        if (!document.hidden) this.updateDay();
-      });
-    merge(fromEvent(document, 'visibilitychange'), fromEvent(window, 'online'))
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
-        if (!document.hidden && !this.isCollecting() && !this.isImporting()) {
-          this.updateDay();
-          void this.orderRecordsService.loadOrders(true);
-        }
-      });
 
     if (this.authService.canAssignDriver()) {
       void this.teamService.loadMembers();
@@ -300,29 +256,16 @@ export class OrderRecordsPageComponent implements AfterViewInit {
     }
   }
 
-  private updateDay() {
-    const dates = currentWindow();
-    if (this.dates().today !== dates.today) this.dates.set(dates);
-  }
-
-  selectPeriod(period: Period) {
-    this.period.set(period);
-    this.selectedFolder.set(null);
-    this.searchControl.setValue('');
-    this.clearSelection();
-  }
-
-  selectFolder(folderKey: ActiveFolderKey): void {
-    this.selectedFolder.set(
-      !this.searchTerm() && this.selectedFolder() === folderKey ? null : folderKey,
-    );
-    this.searchControl.setValue('');
-    this.selectedOrderIds.set(new Set());
+  selectFolder(folderKey: NoteFolderKey): void {
+    this.selectedFolder.set(folderKey);
   }
 
   selectSort(sortKey: NoteSortKey): void {
     this.selectedSort.set(sortKey);
-    this.paginator?.firstPage();
+  }
+
+  trackFolderOption(index: number, option: NoteFolderOption): string {
+    return `${index}-${option.key}`;
   }
 
   toggleSelectOrder(orderId: string): void {
@@ -354,10 +297,6 @@ export class OrderRecordsPageComponent implements AfterViewInit {
         return newSelected;
       });
     }
-  }
-
-  clearSelection(): void {
-    this.selectedOrderIds.set(new Set());
   }
 
   isOrderSelected(orderId: string): boolean {
@@ -434,7 +373,6 @@ export class OrderRecordsPageComponent implements AfterViewInit {
 
     const dialogRef = this.dialog.open(AssignDriverDialogComponent, {
       width: '520px',
-      maxWidth: '94vw',
       autoFocus: false,
       data: {
         drivers,
@@ -487,20 +425,14 @@ export class OrderRecordsPageComponent implements AfterViewInit {
     }
   }
 
-  private isInFolder(record: OrderRecord, key: ActiveFolderKey): boolean {
-    // Las notas anteriores con estado EN_CAMINO también pertenecen a En ruta.
-    return (
-      record.folderKeys.includes(key) ||
-      (key === 'por-recoger' && record.operationalStatus === 'EN_CAMINO')
-    );
-  }
+  private countRecordsForFolder(option: NoteFolderOption): number {
+    const records = this.orderRecordsService.orderRecords();
 
-  private normalizeSearch(value: string): string {
-    return value
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
+    if (option.key === 'all') {
+      return records.length;
+    }
+
+    return records.filter((record) => record.folderKeys.includes(option.key)).length;
   }
 
   private sortRecords(records: OrderRecord[], sortKey: NoteSortKey): OrderRecord[] {
@@ -532,7 +464,7 @@ export class OrderRecordsPageComponent implements AfterViewInit {
   }
 
   private resolveDeliveryTimestamp(record: OrderRecord): number {
-    const deliveryDate = serviceDate(record);
+    const deliveryDate = record.quotation.schedule.deliveryDate;
 
     if (!deliveryDate) {
       return Number.POSITIVE_INFINITY;

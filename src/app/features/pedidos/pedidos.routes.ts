@@ -9,11 +9,6 @@ export const PEDIDOS_ROUTES: Routes = [
       ),
     children: [
       {
-        path: 'logistica',
-        pathMatch: 'full',
-        redirectTo: '/pedidos',
-      },
-      {
         path: 'registro',
         loadComponent: () =>
           import('./pages/note-archive-page/note-archive-page').then(

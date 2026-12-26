@@ -13,14 +13,14 @@ export interface NoteFolderOption {
   label: string;
 }
 
-export const NOTE_FOLDER_OPTIONS = [
+export const NOTE_FOLDER_OPTIONS: NoteFolderOption[] = [
+  { key: 'all', label: 'Todas' },
   { key: 'programada', label: 'Programadas' },
-  { key: 'por-recoger', label: 'En ruta' },
   { key: 'entregado', label: 'Entregados' },
+  { key: 'por-recoger', label: 'En Ruta' },
   { key: 'cliente-entrega', label: 'Cliente entrega' },
-] as const satisfies readonly NoteFolderOption[];
-
-export type ActiveFolderKey = (typeof NOTE_FOLDER_OPTIONS)[number]['key'];
+  { key: 'por-cobrar', label: 'Por cobrar' },
+];
 
 export const NOTE_ARCHIVE_FOLDER_OPTIONS: NoteFolderOption[] = [
   { key: 'all', label: 'Todas' },

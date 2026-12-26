@@ -10,8 +10,8 @@ export interface NoteSortOption {
 }
 
 export const NOTE_SORT_OPTIONS: NoteSortOption[] = [
-  { key: 'id-desc', label: 'Folio más reciente' },
-  { key: 'id-asc', label: 'Folio más antiguo' },
-  { key: 'delivery-asc', label: 'Entrega más próxima' },
-  { key: 'delivery-desc', label: 'Entrega más lejana' },
+  { key: 'id-desc', label: 'ID mas reciente' },
+  { key: 'id-asc', label: 'ID mas antiguo' },
+  { key: 'delivery-asc', label: 'Entrega mas proxima' },
+  { key: 'delivery-desc', label: 'Entrega mas lejana' },
 ];

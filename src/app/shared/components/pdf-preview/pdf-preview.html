@@ -1,57 +1,26 @@
-@if (driverView() && signed()) {
-  <div class="signature" role="status">
-    <mat-icon>check_circle_outline</mat-icon>
-    {{ focusOnSignature() ? 'Entrega confirmada' : 'Nota firmada' }}
-    <button (click)="showSignature()" [disabled]="loading()">Ver firma</button>
-  </div>
-}
 <div class="pdf-toolbar">
-  @if (driverView() && (document()?.numPages ?? 1) === 1) {
-    <strong>PDF · 1 de 1</strong>
-  } @else {
-    <div class="pdf-pagination" role="group" aria-label="Páginas del PDF">
-      <button
-        mat-icon-button
-        type="button"
-        aria-label="Página anterior"
-        [disabled]="!document() || pageNumber() <= 1"
-        (click)="pageNumber.set(pageNumber() - 1)"
-      >
-        <mat-icon>chevron_left</mat-icon>
-      </button>
-      <span aria-live="polite">Página {{ pageNumber() }} de {{ document()?.numPages ?? '…' }}</span>
-      <button
-        mat-icon-button
-        type="button"
-        aria-label="Página siguiente"
-        [disabled]="!document() || pageNumber() >= (document()?.numPages ?? 0)"
-        (click)="pageNumber.set(pageNumber() + 1)"
-      >
-        <mat-icon>chevron_right</mat-icon>
-      </button>
-    </div>
-  }
-  @if (driverView() && !error()) {
-    <div class="zoom">
-      <button
-        mat-icon-button
-        aria-label="Reducir"
-        [disabled]="zoom() <= 100"
-        (click)="zoom.set(zoom() - 50)"
-      >
-        <mat-icon>remove</mat-icon>
-      </button>
-      <output>{{ zoom() }}%</output>
-      <button
-        mat-icon-button
-        aria-label="Ampliar"
-        [disabled]="zoom() >= 350"
-        (click)="zoom.set(zoom() + 50)"
-      >
-        <mat-icon>add</mat-icon>
-      </button>
-    </div>
-  } @else if (fileUrl()) {
+  <div class="pdf-pagination" role="group" aria-label="Páginas del PDF">
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Página anterior"
+      [disabled]="!document() || pageNumber() <= 1"
+      (click)="pageNumber.set(pageNumber() - 1)"
+    >
+      <mat-icon>chevron_left</mat-icon>
+    </button>
+    <span aria-live="polite">Página {{ pageNumber() }} de {{ document()?.numPages ?? '…' }}</span>
+    <button
+      mat-icon-button
+      type="button"
+      aria-label="Página siguiente"
+      [disabled]="!document() || pageNumber() >= (document()?.numPages ?? 0)"
+      (click)="pageNumber.set(pageNumber() + 1)"
+    >
+      <mat-icon>chevron_right</mat-icon>
+    </button>
+  </div>
+  @if (fileUrl()) {
     <a mat-stroked-button [href]="fileUrl()" target="_blank" rel="noopener">
       <mat-icon>open_in_new</mat-icon> Abrir PDF
     </a>
@@ -63,9 +32,4 @@
 @if (error()) {
   <p role="alert">{{ error() }}</p>
 }
-<div
-  #pageHost
-  class="pdf-page"
-  [class.driver-paper]="driverView()"
-  [attr.aria-busy]="loading()"
-></div>
+<div #pageHost class="pdf-page" [attr.aria-busy]="loading()"></div>

@@ -42,9 +42,7 @@ export interface TeamMemberDialogResult {
 export class TeamMemberDialogComponent {
   readonly dialogRef = inject(MatDialogRef<TeamMemberDialogComponent>);
   readonly data: TeamMemberDialogData = inject(MAT_DIALOG_DATA);
-  readonly roleOptions = TEAM_ROLE_OPTIONS.filter(
-    option => option.value !== 'admin' || this.data.member?.role === 'admin',
-  );
+  readonly roleOptions = TEAM_ROLE_OPTIONS;
 
   readonly isEditing = this.data.member !== null;
 
@@ -70,9 +68,6 @@ export class TeamMemberDialogComponent {
   constructor() {
     if (this.isEditing) {
       this.form.controls.email.disable();
-      if (this.data.member?.role === 'admin') {
-        this.form.controls.role.disable();
-      }
       // En edicion, si se escribe contrasena debe tener 8+ caracteres.
       this.form.controls.password.addValidators(Validators.minLength(8));
     }

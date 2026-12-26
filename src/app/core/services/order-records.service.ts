@@ -94,7 +94,6 @@ export class OrderRecordsService {
       return;
     }
 
-    const generation = this.sessionState.generation();
     this.loadingState.set(true);
     this.errorState.set('');
 
@@ -105,43 +104,14 @@ export class OrderRecordsService {
         }),
       );
 
-      if (generation !== this.sessionState.generation()) return;
       this.recordsState.set(this.sortRecords(orders.map((order) => this.normalizeRecord(order))));
       this.loadedState.set(true);
     } catch (error) {
-      if (generation !== this.sessionState.generation()) return;
       this.errorState.set(
         this.resolveHttpError(error, 'No fue posible cargar las notas activas reales.'),
       );
     } finally {
-      if (generation === this.sessionState.generation()) this.loadingState.set(false);
-    }
-  }
-
-  private checkingDeliveries = false;
-
-  async refreshDeliveries(): Promise<void> {
-    if (this.checkingDeliveries || this.loadingState() || !this.loadedState()) return;
-
-    const generation = this.sessionState.generation();
-    this.checkingDeliveries = true;
-    try {
-      const states = await firstValueFrom(
-        this.http.get<Record<string, string>>(`${API_BASE_URL}/orders/deliveries/?sync=1`, {
-          headers: this.requireAuthHeaders(),
-          timeout: 15_000,
-        }),
-      );
-      if (generation !== this.sessionState.generation()) return;
-      const records = this.recordsState();
-      if (Object.keys(states).length !== records.length ||
-          records.some((record) => states[record.orderId] !== record.operationalStatus)) {
-        await this.loadOrders(true);
-      }
-    } catch {
-      // Keep the current list while offline. The next visible check will retry.
-    } finally {
-      this.checkingDeliveries = false;
+      this.loadingState.set(false);
     }
   }
 
