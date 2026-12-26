@@ -18,6 +18,9 @@ import {
 } from '../../../../core/services/driver-notes.service';
 import { PdfPreviewComponent } from '../../../../shared/components/pdf-preview/pdf-preview';
 
+const SYNC_INTERVAL_MS = 3_000;
+const MAX_RETRY_MS = 30_000;
+
 @Component({
   selector: 'app-mi-ruta-page',
   imports: [MatIconModule, PdfPreviewComponent],
@@ -83,38 +86,84 @@ export class MiRutaPageComponent {
   private strokes: Stroke[] = [];
   private pointer: number | null = null;
   private request = 0;
+  private timer?: ReturnType<typeof setTimeout>;
+  private syncing = false;
+  private retryDelay = SYNC_INTERVAL_MS;
+  readonly syncDelayed = signal(false);
+  private readonly dateFormat = new Intl.DateTimeFormat('es-MX', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'America/Mexico_City',
+  });
 
   ngOnInit() {
     void this.refresh();
   }
 
-  @HostListener('document:visibilitychange')
-  onResume() {
-    if (!document.hidden && this.mode() === 'list') void this.refresh();
+  ngOnDestroy() {
+    this.stopSync();
   }
 
-  async refresh() {
+  private stopSync() {
+    clearTimeout(this.timer);
+    // Ignora también la respuesta de una consulta iniciada en la lista.
+    ++this.request;
+    this.syncing = false;
+  }
+
+  @HostListener('window:online')
+  @HostListener('document:visibilitychange')
+  onResume() {
+    if (document.hidden) {
+      clearTimeout(this.timer);
+    } else if (this.mode() === 'list') {
+      void this.refresh(true);
+    }
+  }
+
+  async refresh(silent = false) {
+    if (this.syncing || this.mode() !== 'list' || document.hidden) return;
+    clearTimeout(this.timer);
     const id = ++this.request;
-    this.error.set('');
-    this.loading.set(true);
-    this.today.set(
-      new Intl.DateTimeFormat('es-MX', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'America/Mexico_City',
-      }).format(new Date()),
-    );
+    this.syncing = true;
+    if (!silent) {
+      this.loading.set(true);
+      this.error.set('');
+    }
+    this.today.set(this.dateFormat.format(new Date()));
+    let retry = true;
     try {
       const notes = await this.api.list();
-      if (id === this.request) this.notes.set(notes);
-    } catch {
-      if (id === this.request) {
+      if (id !== this.request) return;
+      this.notes.set(notes);
+      this.error.set('');
+      this.syncDelayed.set(false);
+      this.retryDelay = SYNC_INTERVAL_MS;
+    } catch (error) {
+      if (id !== this.request) return;
+      const denied = error instanceof HttpErrorResponse && [401, 403].includes(error.status);
+      if (denied || !silent || this.error()) {
         this.notes.set([]);
-        this.error.set('No se pudieron cargar tus notas. Intenta actualizar.');
+        this.error.set(
+          denied
+            ? 'No tienes acceso a estas notas.'
+            : 'No se pudieron cargar tus notas. Intenta actualizar.',
+        );
+      } else {
+        this.syncDelayed.set(true);
       }
+      retry = !denied;
+      this.retryDelay = Math.min(this.retryDelay * 2, MAX_RETRY_MS);
     } finally {
-      if (id === this.request) this.loading.set(false);
+      if (id === this.request) {
+        this.syncing = false;
+        this.loading.set(false);
+        // Programar después de recibir la respuesta evita acumular solicitudes en redes lentas.
+        if (retry && !document.hidden) {
+          this.timer = setTimeout(() => void this.refresh(true), this.retryDelay);
+        }
+      }
     }
   }
 
@@ -140,7 +189,8 @@ export class MiRutaPageComponent {
   }
 
   async openPdf(note: DriverNote) {
-    const id = ++this.request;
+    this.stopSync();
+    const id = this.request;
     this.active.set(note);
     this.mode.set('pdf');
     this.pdf.set(null);
@@ -159,6 +209,7 @@ export class MiRutaPageComponent {
 
   startSign(note: DriverNote) {
     if (note.signed || this.saving()) return;
+    this.stopSync();
     this.cameFromPdf = this.mode() === 'pdf';
     this.error.set('');
     this.active.set(note);

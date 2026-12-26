@@ -25,7 +25,9 @@ export class DriverNotesService {
   }
 
   list() {
-    return firstValueFrom(this.http.get<DriverNote[]>(this.base, { headers: this.headers }));
+    return firstValueFrom(
+      this.http.get<DriverNote[]>(this.base, { headers: this.headers, timeout: 15_000 }),
+    );
   }
 
   pdf(note: DriverNote) {

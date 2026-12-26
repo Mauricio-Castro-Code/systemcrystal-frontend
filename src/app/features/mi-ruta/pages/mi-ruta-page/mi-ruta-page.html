@@ -157,6 +157,8 @@
     </nav>
     @if (loading()) {
       <p class="lead" role="status">Actualizando notas…</p>
+    } @else if (syncDelayed() && !error()) {
+      <p class="lead" role="status">No se pudo actualizar la lista. Reintentando…</p>
     } @else if (query().trim()) {
       <p class="lead" role="status">Resultados en mis notas · {{ visible().length }}</p>
     }
