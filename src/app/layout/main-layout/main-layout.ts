@@ -90,7 +90,7 @@ export class MainLayoutComponent {
     },
     {
       id: 'equipo',
-      label: 'Gestion de Usuarios',
+      label: 'Gestión de usuarios',
       icon: 'settings',
       route: '/equipo',
       adminOnly: true,
