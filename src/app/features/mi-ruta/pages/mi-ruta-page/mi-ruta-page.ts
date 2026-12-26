@@ -1,164 +1,274 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, OnInit } from '@angular/core';
-
+import { HttpErrorResponse } from '@angular/common/http';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  HostListener,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../../../core/services/auth.service';
-import { DriverRouteService } from '../../../../core/services/driver-route.service';
-import { DriverRouteStop } from '../../models/driver-route.model';
-import { AddOrderSheetComponent } from '../../components/add-order-sheet/add-order-sheet';
-import { StopRestrictionSheetComponent } from '../../components/stop-restriction-sheet/stop-restriction-sheet';
-import { AppIconComponent } from '../../../../shared/components/app-icon/app-icon';
-
-type MiRutaTab = 'ruta' | 'historial' | 'perfil';
+import {
+  DriverNote,
+  DriverNotesService,
+  Stroke,
+} from '../../../../core/services/driver-notes.service';
+import { PdfPreviewComponent } from '../../../../shared/components/pdf-preview/pdf-preview';
 
 @Component({
   selector: 'app-mi-ruta-page',
-  imports: [StopRestrictionSheetComponent, AddOrderSheetComponent, AppIconComponent],
+  imports: [MatIconModule, PdfPreviewComponent],
   templateUrl: './mi-ruta-page.html',
   styleUrl: './mi-ruta-page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class MiRutaPageComponent implements OnInit {
-  private readonly routeService = inject(DriverRouteService);
-  private readonly authService = inject(AuthService);
-
-  protected readonly route = this.routeService.route;
-  protected readonly isLoading = this.routeService.isLoading;
-  protected readonly errorMessage = this.routeService.errorMessage;
-  protected readonly isOptimizing = this.routeService.isOptimizing;
-  protected readonly optimizeErrorMessage = this.routeService.optimizeErrorMessage;
-  protected readonly session = this.authService.userSession;
-
-  protected readonly activeTab = signal<MiRutaTab>('ruta');
-  protected readonly busyOrderId = signal<string | null>(null);
-  protected readonly editingStop = signal<DriverRouteStop | null>(null);
-  protected readonly savingConstraint = signal(false);
-  protected readonly showAddOrderSheet = signal(false);
-
-  // Una parada se considera pendiente mientras no se haya entregado.
-  private readonly pendingStatuses = new Set(['PROGRAMADA', 'EN_CAMINO']);
-
-  protected readonly pendingStops = computed(() =>
-    (this.route()?.stops ?? []).filter((stop) => this.pendingStatuses.has(stop.operationalStatus)),
+export class MiRutaPageComponent {
+  private readonly api = inject(DriverNotesService);
+  private readonly auth = inject(AuthService);
+  private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('pad');
+  readonly session = this.auth.userSession;
+  readonly initials = computed(() =>
+    this.session()
+      ?.displayName.split(/\s+/)
+      .slice(0, 2)
+      .map((s) => s.charAt(0))
+      .join('')
+      .toUpperCase(),
   );
-
-  protected readonly completedStops = computed(() =>
-    (this.route()?.stops ?? []).filter((stop) => !this.pendingStatuses.has(stop.operationalStatus)),
+  readonly today = signal('');
+  readonly notes = signal<DriverNote[]>([]);
+  readonly filter = signal('Todas');
+  readonly pending = computed(() => this.notes().filter((n) => !n.signed).length);
+  readonly tabs = computed(() => [
+    { title: 'Todas', count: this.notes().length },
+    { title: 'Por firmar', count: this.pending() },
+    { title: 'Firmadas', count: this.notes().length - this.pending() },
+  ]);
+  readonly visible = computed(() =>
+    this.notes().filter(
+      (n) => this.filter() === 'Todas' || n.signed === (this.filter() === 'Firmadas'),
+    ),
   );
+  readonly active = signal<DriverNote | null>(null);
+  readonly mode = signal<'list' | 'pdf' | 'sign'>('list');
+  readonly pdf = signal<Blob | null>(null);
+  readonly loading = signal(false);
+  readonly saving = signal(false);
+  readonly error = signal('');
+  readonly justSigned = signal(false);
+  readonly name = signal('');
+  readonly hasInk = signal(false);
+  readonly strokeCount = signal(0);
+  private cameFromPdf = false;
+  private strokes: Stroke[] = [];
+  private pointer: number | null = null;
+  private request = 0;
 
-  // La primera parada pendiente es la "siguiente parada".
-  protected readonly nextStopId = computed(() => this.pendingStops()[0]?.orderId ?? null);
-
-  ngOnInit(): void {
-    void this.routeService.loadRoute();
+  ngOnInit() {
+    void this.refresh();
   }
 
-  protected driverInitials(): string {
-    const name = this.session()?.displayName ?? '';
-    const parts = name.trim().split(/\s+/).filter(Boolean);
-    if (parts.length === 0) {
-      return '?';
-    }
-    return (parts[0][0] + (parts[1]?.[0] ?? '')).toUpperCase();
+  @HostListener('document:visibilitychange')
+  onResume() {
+    if (!document.hidden && this.mode() === 'list') void this.refresh();
   }
 
-  protected isNextStop(stop: DriverRouteStop): boolean {
-    return stop.orderId === this.nextStopId();
-  }
-
-  protected stopBadge(stop: DriverRouteStop): { label: string; tone: string } {
-    if (!this.pendingStatuses.has(stop.operationalStatus)) {
-      return { label: stop.operationalStatusLabel, tone: 'done' };
-    }
-    if (stop.operationalStatus === 'EN_CAMINO') {
-      return { label: 'En camino', tone: 'active' };
-    }
-    if (this.isNextStop(stop)) {
-      return { label: 'Siguiente parada', tone: 'next' };
-    }
-    return { label: 'En cola', tone: 'queued' };
-  }
-
-  protected actionLabel(stop: DriverRouteStop): string {
-    return stop.operationalStatus === 'EN_CAMINO' ? 'Marcar Entregado' : 'Iniciar Entrega';
-  }
-
-  protected async advanceStop(stop: DriverRouteStop): Promise<void> {
-    if (this.busyOrderId()) {
-      return;
-    }
-    const next = stop.operationalStatus === 'EN_CAMINO' ? 'ENTREGADO' : 'EN_CAMINO';
-    this.busyOrderId.set(stop.orderId);
+  async refresh() {
+    const id = ++this.request;
+    this.error.set('');
+    this.loading.set(true);
+    this.today.set(
+      new Intl.DateTimeFormat('es-MX', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'America/Mexico_City',
+      }).format(new Date()),
+    );
     try {
-      await this.routeService.updateStopStatus(stop.orderId, next);
+      const notes = await this.api.list();
+      if (id === this.request) this.notes.set(notes);
+    } catch {
+      if (id === this.request) {
+        this.notes.set([]);
+        this.error.set('No se pudieron cargar tus notas. Intenta actualizar.');
+      }
     } finally {
-      this.busyOrderId.set(null);
+      if (id === this.request) this.loading.set(false);
     }
   }
 
-  protected openMaps(stop: DriverRouteStop): void {
-    if (!stop.mapsUrl) {
-      return;
-    }
-    window.open(stop.mapsUrl, '_blank', 'noopener');
+  list() {
+    if (this.saving()) return;
+    this.active.set(null);
+    this.mode.set('list');
+    this.pdf.set(null);
+    this.justSigned.set(false);
+    this.clear();
+    this.name.set('');
+    void this.refresh();
   }
 
-  protected setTab(tab: MiRutaTab): void {
-    this.activeTab.set(tab);
+  back() {
+    if (this.saving()) return;
+    if (this.mode() === 'sign' && this.cameFromPdf) {
+      this.mode.set('pdf');
+      this.clear();
+      this.error.set('');
+    } else this.list();
   }
 
-  protected reload(): void {
-    void this.routeService.loadRoute(this.route()?.date);
-  }
-
-  protected async optimizeRoute(): Promise<void> {
-    await this.routeService.optimizeRoute();
-  }
-
-  protected openRestrictionSheet(stop: DriverRouteStop): void {
-    this.editingStop.set(stop);
-  }
-
-  protected closeRestrictionSheet(): void {
-    this.editingStop.set(null);
-  }
-
-  protected async saveRestriction(note: string): Promise<void> {
-    const stop = this.editingStop();
-    if (!stop) {
-      return;
-    }
-    this.savingConstraint.set(true);
+  async openPdf(note: DriverNote) {
+    const id = ++this.request;
+    this.active.set(note);
+    this.mode.set('pdf');
+    this.pdf.set(null);
+    this.error.set('');
+    this.loading.set(true);
+    window.scrollTo(0, 0);
     try {
-      await this.routeService.setStopConstraint(stop.orderId, { note });
-      this.closeRestrictionSheet();
+      const file = await this.api.pdf(note);
+      if (id === this.request) this.pdf.set(file);
+    } catch (e) {
+      if (id === this.request) this.showError(e);
     } finally {
-      this.savingConstraint.set(false);
+      if (id === this.request) this.loading.set(false);
     }
   }
 
-  protected async removeRestriction(): Promise<void> {
-    const stop = this.editingStop();
-    if (!stop) {
+  startSign(note: DriverNote) {
+    if (note.signed || this.saving()) return;
+    this.cameFromPdf = this.mode() === 'pdf';
+    this.error.set('');
+    this.active.set(note);
+    this.name.set(note.clientName);
+    this.mode.set('sign');
+    this.clear();
+    window.scrollTo(0, 0);
+  }
+
+  private showError(e: unknown) {
+    const status = e instanceof HttpErrorResponse ? e.status : 0;
+    this.error.set(
+      status === 409 || status === 404 || status === 403
+        ? 'La nota cambió o ya no está disponible. Vuelve a Mis notas para actualizar.'
+        : status === 429
+          ? 'Espera un momento antes de volver a intentarlo.'
+          : this.mode() === 'sign'
+            ? 'No se pudo confirmar la firma. Revisa la conexión e inténtalo de nuevo.'
+            : 'No se pudo abrir el PDF. Inténtalo de nuevo.',
+    );
+  }
+
+  begin(event: PointerEvent) {
+    if (this.saving() || this.pointer !== null || event.button !== 0) return;
+    if (this.strokes.length >= 100) {
+      this.error.set('Límite de trazos. Borra o deshaz para continuar.');
       return;
     }
-    this.savingConstraint.set(true);
+    this.error.set('');
+    this.pointer = event.pointerId;
+    this.canvas()!.nativeElement.setPointerCapture(event.pointerId);
+    this.strokes.push([]);
+    this.move(event);
+  }
+
+  move(event: PointerEvent) {
+    if (this.pointer !== event.pointerId) return;
+    const c = this.canvas()!.nativeElement;
+    const rect = c.getBoundingClientRect();
+    const x = Math.round(
+      Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * c.width,
+    );
+    const y = Math.round(
+      Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)) * c.height,
+    );
+    const stroke = this.strokes.at(-1)!;
+    const last = stroke.at(-1);
+    if (last && Math.hypot(x - last[0], y - last[1]) < 2) return;
+    if (this.strokes.reduce((n, s) => n + s.length, 0) >= 6000) {
+      this.error.set('La firma es demasiado larga. Borra y vuelve a intentarlo.');
+      return;
+    }
+    stroke.push([x, y]);
+    if (last) this.draw([last, [x, y]]);
+  }
+
+  end(event: PointerEvent) {
+    if (this.pointer !== event.pointerId) return;
+    this.pointer = null;
+    const s = this.strokes.at(-1);
+    if (s && s.length < 2) this.strokes.pop();
+    this.updateInk();
+  }
+
+  private draw(stroke: Stroke) {
+    const ctx = this.canvas()?.nativeElement.getContext('2d');
+    if (!ctx || !stroke.length) return;
+    ctx.strokeStyle = '#183569';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(...stroke[0]);
+    for (const p of stroke) ctx.lineTo(...p);
+    ctx.stroke();
+  }
+
+  private updateInk() {
+    this.strokeCount.set(this.strokes.length);
+    this.hasInk.set(
+      this.strokes.some((s) =>
+        s.some(([x, y]) => Math.max(Math.abs(x - s[0][0]), Math.abs(y - s[0][1])) >= 20),
+      ),
+    );
+  }
+
+  clear(undo = false) {
+    if (this.saving()) return;
+    this.pointer = null;
+    if (undo) this.strokes.pop();
+    else this.strokes = [];
+    const c = this.canvas()?.nativeElement;
+    c?.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+    this.strokes.forEach((s) => this.draw(s));
+    this.updateInk();
+    this.error.set('');
+  }
+
+  async save() {
+    const note = this.active();
+    if (
+      !note ||
+      note.signed ||
+      this.saving() ||
+      !this.name().trim() ||
+      !this.hasInk() ||
+      this.pointer !== null
+    )
+      return;
+    this.saving.set(true);
+    this.error.set('');
     try {
-      await this.routeService.clearStopConstraint(stop.orderId);
-      this.closeRestrictionSheet();
+      const pdf = await this.api.sign(note, this.name().trim(), this.strokes);
+      this.active.set({ ...note, signed: true });
+      this.pdf.set(pdf);
+      this.justSigned.set(true);
+      this.strokes = [];
+      this.mode.set('pdf');
+      window.scrollTo(0, 0);
+    } catch (e) {
+      this.showError(e);
     } finally {
-      this.savingConstraint.set(false);
+      this.saving.set(false);
     }
   }
 
-  protected openAddOrderSheet(): void {
-    this.showAddOrderSheet.set(true);
-  }
-
-  protected closeAddOrderSheet(): void {
-    this.showAddOrderSheet.set(false);
-  }
-
-  protected async signOut(): Promise<void> {
-    await this.authService.signOut();
+  async signOut() {
+    await this.auth.signOut();
     window.location.assign('/login');
   }
 }

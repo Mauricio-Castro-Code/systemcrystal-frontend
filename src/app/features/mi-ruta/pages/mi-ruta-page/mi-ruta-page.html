@@ -1,250 +1,192 @@
-<div class="mi-ruta">
-  <header class="mi-ruta__topbar">
-    <div class="mi-ruta__brand">
-      <img src="logo.png" alt="Crystal" class="mi-ruta__brand-logo" />
-      <span class="mi-ruta__brand-title">Mi Ruta</span>
-    </div>
-
-    <div class="mi-ruta__avatar" aria-hidden="true">{{ driverInitials() }}</div>
-  </header>
-
-  <main class="mi-ruta__content">
-    <nav class="segmented" aria-label="Secciones de mi ruta">
-      <button
-        type="button"
-        class="segmented__option"
-        [class.segmented__option--active]="activeTab() === 'ruta'"
-        (click)="setTab('ruta')"
+<header>
+  <div class="wrap bar">
+    @if (active(); as note) {
+      <div class="head">
+        <button class="back" aria-label="Volver" [disabled]="saving()" (click)="back()">
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+        <h2>{{ mode() === 'sign' ? 'Firma del cliente' : 'Nota ' + note.orderId }}</h2>
+      </div>
+      <span class="tag" [class.ok]="note.signed"
+        ><mat-icon>{{ note.signed ? 'check_circle_outline' : 'schedule' }}</mat-icon
+        >{{ note.signed ? 'Firmada' : 'Por firmar' }}</span
       >
-        <app-icon name="clipboard-list" />
-        <span>Ruta</span>
-      </button>
-      <button
-        type="button"
-        class="segmented__option"
-        [class.segmented__option--active]="activeTab() === 'historial'"
-        (click)="setTab('historial')"
-      >
-        <app-icon name="clock" />
-        <span>Historial</span>
-      </button>
-      <button
-        type="button"
-        class="segmented__option"
-        [class.segmented__option--active]="activeTab() === 'perfil'"
-        (click)="setTab('perfil')"
-      >
-        <app-icon name="user" />
-        <span>Perfil</span>
-      </button>
-    </nav>
-
-    @if (isLoading() && !route()) {
-      <p class="state">Cargando tu ruta…</p>
-    } @else if (errorMessage()) {
-      <div class="state state--error of-card">
-        <p>{{ errorMessage() }}</p>
-        <button type="button" class="of-btn of-btn--ghost" (click)="reload()">
-          <app-icon name="refresh" />
-          Reintentar
+    } @else {
+      <div class="brand"><img src="logo.png" alt="" />Crystal Alquiler</div>
+      <div class="person">
+        <div>{{ session()?.displayName }}<small>Chofer</small></div>
+        <span class="avatar">{{ initials() }}</span>
+        <button class="icon" title="Cerrar sesión" aria-label="Cerrar sesión" (click)="signOut()">
+          <mat-icon>logout</mat-icon>
         </button>
       </div>
-    } @else if (route(); as r) {
-      @if (activeTab() === 'ruta') {
-        <header class="page-head">
-          <p class="page-head__eyebrow">{{ r.dateLabel }}</p>
-          <h1 class="page-head__title">
-            {{ pendingStops().length }}
-            {{ pendingStops().length === 1 ? 'entrega pendiente' : 'entregas pendientes' }}
-          </h1>
-          <p class="page-head__subtitle">
-            {{ r.completed }} de {{ r.totalStops }} completadas
-          </p>
-        </header>
+    }
+  </div>
+</header>
 
-        @if (r.summary; as summary) {
-          <section class="summary of-card">
-            <div class="summary__item">
-              <p class="summary__label">Salida</p>
-              <p class="summary__value">{{ summary.recommendedDeparture ?? '—' }}</p>
-            </div>
-            <div class="summary__item">
-              <p class="summary__label">1ª entrega</p>
-              <p class="summary__value">{{ summary.firstStopEta ?? '—' }}</p>
-            </div>
-            <div class="summary__item">
-              <p class="summary__label">Duración</p>
-              <p class="summary__value">{{ summary.totalDurationMinutes }} min</p>
-            </div>
-            <div class="summary__item">
-              <p class="summary__label">Distancia</p>
-              <p class="summary__value">{{ summary.totalDistanceKm }} km</p>
-            </div>
-          </section>
-        }
-
-        @if (optimizeErrorMessage()) {
-          <p class="alert">{{ optimizeErrorMessage() }}</p>
-        }
-
-        <div class="actions">
-          <button
-            type="button"
-            class="of-btn of-btn--primary actions__main"
-            [disabled]="isOptimizing() || pendingStops().length === 0"
-            (click)="optimizeRoute()"
-          >
-            <app-icon name="navigation" />
-            {{ isOptimizing() ? 'Optimizando…' : 'Optimizar ruta' }}
-          </button>
-          <button type="button" class="of-btn of-btn--ghost" (click)="openAddOrderSheet()">
-            <app-icon name="plus" />
-            Agregar pedido
-          </button>
-        </div>
-
-        @if (r.stops.length === 0) {
-          <p class="state">No tienes entregas asignadas para este día.</p>
-        }
-
-        @for (stop of pendingStops(); track stop.orderId) {
-          <article class="stop of-card" [class.stop--next]="isNextStop(stop)">
-            <div class="stop__head">
-              <span class="badge badge--{{ stopBadge(stop).tone }}">{{ stopBadge(stop).label }}</span>
-              <span class="stop__folio">{{ stop.orderId }}</span>
-            </div>
-
-            @if (stop.sequence || stop.eta || stop.timeWindowStart || stop.timeWindowEnd || stop.priority === 'ALTA' || stop.routeAlert) {
-              <div class="chips">
-                @if (stop.sequence) {
-                  <span class="chip chip--sequence">Parada {{ stop.sequence }}</span>
-                }
-                @if (stop.eta) {
-                  <span class="chip chip--eta"><app-icon name="clock" /> ETA {{ stop.eta }}</span>
-                }
-                @if (stop.timeWindowStart || stop.timeWindowEnd) {
-                  <span class="chip chip--window">
-                    {{ stop.timeWindowStart ?? '…' }}–{{ stop.timeWindowEnd ?? '…' }}
-                  </span>
-                }
-                @if (stop.priority === 'ALTA') {
-                  <span class="chip chip--priority"><app-icon name="star" /> Prioridad</span>
-                }
-                @if (stop.routeAlert) {
-                  <span class="chip chip--alert"><app-icon name="alert-triangle" /> {{ stop.routeAlert }}</span>
-                }
-              </div>
-            }
-
-            <h2 class="stop__client">{{ stop.clientName }}</h2>
-            <p class="stop__address">
-              <app-icon name="map-pin" />
-              <span>{{ stop.address }}</span>
-            </p>
-
-            @if (stop.items.length > 0) {
-              <div class="items">
-                <p class="items__title">Artículos ({{ stop.itemsCount }})</p>
-                @for (item of stop.items; track $index) {
-                  <div class="items__row">
-                    <span class="items__name">{{ item.equipment }}</span>
-                    <span class="items__qty">×{{ item.quantity }}</span>
-                  </div>
-                }
-              </div>
-            }
-
-            @if (stop.deliveryInstructions) {
-              <p class="stop__note">{{ stop.deliveryInstructions }}</p>
-            }
-
-            <div class="stop__actions">
-              <button
-                type="button"
-                class="of-btn of-btn--ghost"
-                [disabled]="!stop.mapsUrl"
-                (click)="openMaps(stop)"
-              >
-                <app-icon name="map-pin" />
-                Ver en mapa
-              </button>
-
-              <button type="button" class="of-btn of-btn--ghost" (click)="openRestrictionSheet(stop)">
-                <app-icon [name]="stop.restrictionNote ? 'edit' : 'plus'" />
-                {{ stop.restrictionNote ? 'Editar restricción' : 'Agregar restricción' }}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              class="of-btn of-btn--accent stop__advance"
-              [disabled]="busyOrderId() === stop.orderId"
-              (click)="advanceStop(stop)"
-            >
-              <app-icon name="truck" />
-              {{ busyOrderId() === stop.orderId ? 'Guardando…' : actionLabel(stop) }}
+@if (active(); as note) {
+  @if (mode() === 'sign') {
+    <main class="sign">
+      <p class="date">Nota {{ note.orderId }}</p>
+      <h1>{{ note.clientName }}</h1>
+      @if (note.neighborhood) {
+        <p class="meta"><mat-icon>place</mat-icon>{{ note.neighborhood }}</p>
+      }
+      <section class="panel">
+        <label for="receiver">Nombre de quien recibe</label>
+        <input
+          id="receiver"
+          [value]="name()"
+          (input)="name.set($any($event.target).value)"
+          autocomplete="off"
+          maxlength="100"
+          [disabled]="saving()"
+        />
+        <div class="rule">
+          <strong>Firma</strong>
+          <div>
+            <button [disabled]="!strokeCount() || saving()" (click)="clear(true)">
+              <mat-icon>undo</mat-icon>Deshacer
             </button>
-          </article>
+            <button [disabled]="!strokeCount() || saving()" (click)="clear()">
+              <mat-icon>delete_outline</mat-icon>Borrar
+            </button>
+          </div>
+        </div>
+        <div class="pad">
+          <canvas
+            #pad
+            width="1110"
+            height="600"
+            aria-label="Firma del cliente"
+            (pointerdown)="begin($event)"
+            (pointermove)="move($event)"
+            (pointerup)="end($event)"
+            (pointercancel)="end($event)"
+            (lostpointercapture)="end($event)"
+          ></canvas>
+        </div>
+        <p class="blurb">
+          Tu nombre y firma aparecerán en el recuadro <strong>«Nombre y Firma»</strong>, junto al
+          pagaré de la nota {{ note.orderId }}.
+        </p>
+        @if (error()) {
+          <p role="alert">{{ error() }}</p>
         }
-      } @else if (activeTab() === 'historial') {
-        <header class="page-head">
-          <p class="page-head__eyebrow">{{ r.dateLabel }}</p>
-          <h1 class="page-head__title">Historial</h1>
-          <p class="page-head__subtitle">Entregas que ya completaste.</p>
-        </header>
-
-        @if (completedStops().length === 0) {
-          <p class="state">Aún no has completado entregas hoy.</p>
-        }
-
-        @for (stop of completedStops(); track stop.orderId) {
-          <article class="stop of-card stop--done">
-            <div class="stop__head">
-              <span class="badge badge--done">
-                <app-icon name="check" />
-                {{ stop.operationalStatusLabel }}
-              </span>
-              <span class="stop__folio">{{ stop.orderId }}</span>
-            </div>
-            <h2 class="stop__client">{{ stop.clientName }}</h2>
-            <p class="stop__address">
-              <app-icon name="map-pin" />
-              <span>{{ stop.address }}</span>
-            </p>
-          </article>
-        }
-      } @else {
-        <header class="page-head">
-          <p class="page-head__eyebrow">Cuenta</p>
-          <h1 class="page-head__title">Perfil</h1>
-        </header>
-
-        <section class="profile of-card">
-          <div class="profile__avatar">{{ driverInitials() }}</div>
-          <p class="profile__name">{{ session()?.displayName }}</p>
-          <p class="profile__email">{{ session()?.email }}</p>
-          <span class="profile__role">Chofer</span>
-
-          <button type="button" class="of-btn of-btn--ghost profile__logout" (click)="signOut()">
-            <app-icon name="log-out" />
-            Cerrar sesión
-          </button>
-        </section>
+        <button
+          class="primary"
+          (click)="save()"
+          [disabled]="saving() || !name().trim() || !hasInk()"
+        >
+          <mat-icon>check_circle_outline</mat-icon
+          >{{ saving() ? 'Guardando firma…' : 'Confirmar firma' }}
+        </button>
+      </section>
+    </main>
+  } @else {
+    <main class="viewer">
+      @if (loading()) {
+        <p class="empty" role="status">Preparando el PDF…</p>
+      }
+      @if (error()) {
+        <div class="empty">
+          <p role="alert">{{ error() }}</p>
+          <button class="outline" (click)="openPdf(note)">Reintentar</button>
+        </div>
+      }
+      @if (pdf(); as file) {
+        <app-pdf-preview
+          [file]="file"
+          [driverView]="true"
+          [signed]="note.signed"
+          [focusOnSignature]="justSigned()"
+        />
+      }
+      <div class="bottom">
+        <div class="foot">
+          @if (note.signed || !pdf()) {
+            <button class="primary" (click)="list()">Volver a mis notas</button>
+          } @else {
+            <button class="primary" (click)="startSign(note)">
+              <mat-icon>draw</mat-icon>Pedir firma
+            </button>
+          }
+        </div>
+      </div>
+    </main>
+  }
+} @else {
+  <main class="wrap">
+    <div class="row">
+      <div>
+        <p class="date">{{ today() }}</p>
+        <h1>Mis notas</h1>
+      </div>
+      <button class="icon" aria-label="Actualizar notas" (click)="refresh()" [disabled]="loading()">
+        <mat-icon>refresh</mat-icon>
+      </button>
+    </div>
+    <p class="lead" role="status">
+      @if (loading()) {
+        Actualizando notas…
+      } @else if (!error() && notes().length) {
+        {{
+          pending() === 1
+            ? 'Te falta 1 firma.'
+            : pending()
+              ? 'Te faltan ' + pending() + ' firmas.'
+              : 'Todas tus notas están firmadas.'
+        }}
+      }
+    </p>
+    <nav class="tabs" aria-label="Filtrar notas">
+      @for (tab of tabs(); track tab.title) {
+        <button [attr.aria-pressed]="filter() === tab.title" (click)="filter.set(tab.title)">
+          {{ tab.title }}<b>{{ tab.count }}</b>
+        </button>
+      }
+    </nav>
+    @if (error()) {
+      <p role="alert">{{ error() }}</p>
+    }
+    @if (!loading() && !error()) {
+      @for (note of visible(); track note.orderId) {
+        <article>
+          <div class="row">
+            <div class="id"><mat-icon>description</mat-icon>Nota {{ note.orderId }}</div>
+            <span class="tag" [class.ok]="note.signed"
+              ><mat-icon>{{ note.signed ? 'check_circle_outline' : 'schedule' }}</mat-icon
+              >{{ note.signed ? 'Firmada' : 'Por firmar' }}</span
+            >
+          </div>
+          <div>
+            <h2>{{ note.clientName }}</h2>
+            @if (note.neighborhood) {
+              <p class="meta"><mat-icon>place</mat-icon>{{ note.neighborhood }}</p>
+            }
+          </div>
+          <div class="actions">
+            <button class="outline" (click)="openPdf(note)">
+              <mat-icon>visibility</mat-icon>Ver PDF
+            </button>
+            @if (!note.signed) {
+              <button class="primary" (click)="startSign(note)">
+                <mat-icon>draw</mat-icon>Pedir firma
+              </button>
+            }
+          </div>
+        </article>
+      } @empty {
+        <div class="panel empty">
+          {{
+            !notes().length
+              ? 'Aún no tienes notas asignadas.'
+              : filter() === 'Firmadas'
+                ? 'Aún no hay notas firmadas.'
+                : 'No tienes firmas pendientes.'
+          }}
+        </div>
       }
     }
   </main>
-
-  @if (editingStop(); as stop) {
-    <app-stop-restriction-sheet
-      [stop]="stop"
-      [saving]="savingConstraint()"
-      (save)="saveRestriction($event)"
-      (remove)="removeRestriction()"
-      (closed)="closeRestrictionSheet()"
-    />
-  }
-
-  @if (showAddOrderSheet()) {
-    <app-add-order-sheet (closed)="closeAddOrderSheet()" (added)="closeAddOrderSheet()" />
-  }
-</div>
+}

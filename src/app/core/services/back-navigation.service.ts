@@ -117,7 +117,7 @@ export class BackNavigationService {
       '/dashboard': 'Inicio', '/pedidos': 'Notas activas', '/pedidos/registro': 'Registro',
       '/cotizaciones/registro': 'Cotizaciones activas', '/cotizaciones/nueva': 'Crear nota',
       '/clientes': 'Clientes', '/inventario': 'Inventario', '/contabilidad': 'Análisis de datos',
-      '/equipo': 'Gestión de usuarios', '/fletes': 'Fletes', '/mi-ruta': 'Mi ruta',
+      '/equipo': 'Gestión de usuarios', '/fletes': 'Fletes', '/mi-ruta': 'Mis notas',
     };
     return labels[path] ? `Volver a ${labels[path]}` : 'Volver';
   }

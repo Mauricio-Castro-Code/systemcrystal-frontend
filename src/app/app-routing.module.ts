@@ -91,7 +91,7 @@ export const appRoutes: Routes = [
   },
   {
     path: 'mi-ruta',
-    title: 'Mi Ruta',
+    title: 'Mis notas',
     canActivate: [choferGuard],
     loadChildren: () =>
       import('./features/mi-ruta/mi-ruta.routes').then(

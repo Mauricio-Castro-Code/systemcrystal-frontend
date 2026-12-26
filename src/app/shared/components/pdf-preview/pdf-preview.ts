@@ -20,6 +20,26 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs
 })
 export class PdfPreviewComponent {
   readonly file = input.required<Blob>();
+  readonly driverView = input(false);
+  readonly signed = input(false);
+  readonly focusOnSignature = input(false);
+  readonly zoom = signal(100);
+  private focusMark = false;
+
+  showSignature() {
+    this.focusMark = true;
+    this.pageNumber.set(1);
+    if (this.zoom() === 300 && !this.loading()) this.scrollToMark();
+    else this.zoom.set(300);
+  }
+
+  private scrollToMark() {
+    const host = this.pageHost().nativeElement;
+    host.scrollLeft = host.scrollWidth * 0.78 - host.clientWidth / 2;
+    host.scrollTop = host.scrollHeight;
+    this.focusMark = false;
+  }
+
   readonly document = signal<PDFDocumentProxy | null>(null);
   readonly pageNumber = signal(1);
   readonly loading = signal(true);
@@ -40,6 +60,8 @@ export class PdfPreviewComponent {
 
     effect((onCleanup) => {
       const file = this.file();
+      this.focusMark = this.focusOnSignature();
+      this.zoom.set(this.focusMark ? 300 : 100);
       const url = URL.createObjectURL(file);
       this.fileUrl.set(url);
       this.document.set(null);
@@ -85,7 +107,8 @@ export class PdfPreviewComponent {
     effect((onCleanup) => {
       const document = this.document();
       const number = this.pageNumber();
-      const width = this.width();
+      const zoom = this.zoom();
+      const width = (this.width() * zoom) / 100;
       const host = this.pageHost().nativeElement;
       host.replaceChildren();
       if (!document) return;
@@ -115,14 +138,18 @@ export class PdfPreviewComponent {
           const viewport = page.getViewport({ scale });
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
-          canvas.style.width = '100%';
+          canvas.style.width = zoom + '%';
+          canvas.style.maxWidth = 'none';
           canvas.style.height = 'auto';
           canvas.style.display = 'block';
           canvas.setAttribute('role', 'img');
           canvas.setAttribute('aria-label', `Página ${number} de ${document.numPages} del PDF`);
           task = page.render({ canvas, viewport });
           await task.promise;
-          if (!disposed) host.replaceChildren(canvas);
+          if (!disposed) {
+            host.replaceChildren(canvas);
+            if (this.focusMark) this.scrollToMark();
+          }
         } catch {
           if (!disposed)
             this.error.set('No se pudo mostrar esta página. Puedes abrir el PDF completo.');
