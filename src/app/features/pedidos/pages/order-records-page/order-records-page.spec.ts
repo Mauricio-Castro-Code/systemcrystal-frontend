@@ -77,7 +77,9 @@ describe('Notas activas', () => {
     page.toggleSelectAll();
     expect(page.selectedCount()).toBe(1);
     const refresh = service.refreshDeliveries();
-    http.expectOne(ordersUrl + 'deliveries/').flush([onRoute.orderId]);
+    http
+      .expectOne(ordersUrl + 'deliveries/?sync=1')
+      .flush({ [scheduled.orderId]: 'PROGRAMADA', [onRoute.orderId]: 'ENTREGADO' });
     await Promise.resolve();
     http.expectOne(ordersUrl).flush([scheduled, delivered]);
     await refresh;
@@ -88,7 +90,9 @@ describe('Notas activas', () => {
     expect(page.filteredRecords()[0].orderId).toBe(onRoute.orderId);
     expect(page.filteredRecords()[0].billingStatus).toBe('POR_COBRAR');
     const next = service.refreshDeliveries();
-    http.expectOne(ordersUrl + 'deliveries/').flush([onRoute.orderId]);
+    http
+      .expectOne(ordersUrl + 'deliveries/?sync=1')
+      .flush({ [scheduled.orderId]: 'PROGRAMADA', [onRoute.orderId]: 'ENTREGADO' });
     await next;
     http.expectNone(ordersUrl);
   });
@@ -96,10 +100,10 @@ describe('Notas activas', () => {
   it('detecta a los tres segundos una entrega asignada desde otra pantalla', async () => {
     page.searchControl.setValue('Ana');
     await vi.advanceTimersByTimeAsync(3000);
-    const check = http.expectOne(ordersUrl + 'deliveries/');
+    const check = http.expectOne(ordersUrl + 'deliveries/?sync=1');
     await vi.advanceTimersByTimeAsync(3000);
-    http.expectNone(ordersUrl + 'deliveries/');
-    check.flush([scheduled.orderId]);
+    http.expectNone(ordersUrl + 'deliveries/?sync=1');
+    check.flush({ [scheduled.orderId]: 'ENTREGADO', [onRoute.orderId]: 'EN_CAMINO' });
     await vi.advanceTimersByTimeAsync(0);
     http.expectOne(ordersUrl).flush([{ ...scheduled, operationalStatus: 'ENTREGADO' }, onRoute]);
     await vi.advanceTimersByTimeAsync(0);
@@ -112,7 +116,9 @@ describe('Notas activas', () => {
 
   it('evita descargar la lista completa cuando no hay entregas nuevas', async () => {
     const refresh = service.refreshDeliveries();
-    http.expectOne(ordersUrl + 'deliveries/').flush([]);
+    http
+      .expectOne(ordersUrl + 'deliveries/?sync=1')
+      .flush({ [scheduled.orderId]: 'PROGRAMADA', [onRoute.orderId]: 'EN_CAMINO' });
     await refresh;
     http.expectNone(ordersUrl);
   });

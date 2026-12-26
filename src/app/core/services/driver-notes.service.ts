@@ -1,3 +1,4 @@
+import type { Task } from '../../features/logistics/logistics.service';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
@@ -10,6 +11,9 @@ export interface DriverNote {
   neighborhood: string;
   revision: string;
   signed: boolean;
+  deliveryDate?: string | null;
+  delivered?: boolean;
+  pickup?: Task;
 }
 
 export type Stroke = [number, number][];
@@ -25,8 +29,17 @@ export class DriverNotesService {
   }
 
   list() {
+    type Row = Omit<DriverNote, 'pickup'> & Partial<Task> & { pickup?: boolean };
     return firstValueFrom(
-      this.http.get<DriverNote[]>(this.base, { headers: this.headers, timeout: 15_000 }),
+      this.http.get<Row[]>(this.base, {
+        params: { services: 1 },
+        headers: this.headers,
+        timeout: 15_000,
+      }),
+    ).then((rows) =>
+      rows.map(({ pickup, ...note }): DriverNote =>
+        pickup ? { ...note, pickup: note as Task } : note,
+      ),
     );
   }
 

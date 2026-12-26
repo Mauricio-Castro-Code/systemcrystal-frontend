@@ -126,20 +126,16 @@ export class OrderRecordsService {
     const generation = this.sessionState.generation();
     this.checkingDeliveries = true;
     try {
-      const delivered = await firstValueFrom(
-        this.http.get<string[]>(`${API_BASE_URL}/orders/deliveries/`, {
+      const states = await firstValueFrom(
+        this.http.get<Record<string, string>>(`${API_BASE_URL}/orders/deliveries/?sync=1`, {
           headers: this.requireAuthHeaders(),
           timeout: 15_000,
         }),
       );
       if (generation !== this.sessionState.generation()) return;
-      // Otra persona puede haber creado o asignado la nota después de abrir el panel.
-      const known = new Set(
-        this.recordsState()
-          .filter((record) => record.operationalStatus === 'ENTREGADO')
-          .map((record) => record.orderId),
-      );
-      if (delivered.some((folio) => !known.has(folio))) {
+      const records = this.recordsState();
+      if (Object.keys(states).length !== records.length ||
+          records.some((record) => states[record.orderId] !== record.operationalStatus)) {
         await this.loadOrders(true);
       }
     } catch {

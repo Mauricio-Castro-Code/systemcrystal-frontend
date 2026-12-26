@@ -1,3 +1,6 @@
+import { DatePipe } from '@angular/common';
+import { PickupPanel } from '../../../logistics/pickup-panel';
+import { mexicoDay } from '../../../logistics/logistics.service';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
@@ -23,9 +26,9 @@ const MAX_RETRY_MS = 30_000;
 
 @Component({
   selector: 'app-mi-ruta-page',
-  imports: [MatIconModule, PdfPreviewComponent],
+  imports: [MatIconModule, PdfPreviewComponent, PickupPanel, DatePipe],
   templateUrl: './mi-ruta-page.html',
-  styleUrl: './mi-ruta-page.scss',
+  styleUrls: ['./mi-ruta-page.scss', './driver-calendar.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MiRutaPageComponent {
@@ -45,11 +48,32 @@ export class MiRutaPageComponent {
   readonly notes = signal<DriverNote[]>([]);
   readonly filter = signal('Por firmar');
   readonly query = signal('');
-  readonly pending = computed(() => this.notes().filter((n) => !n.signed).length);
+  readonly day = signal('');
+  readonly message = signal('');
+  readonly scheduled = computed(() =>
+    this.notes().filter(
+      (n) => !this.day() || (n.pickup ? n.pickup.pickupDate : n.deliveryDate) === this.day(),
+    ),
+  );
+  readonly pending = computed(() => this.scheduled().filter((n) => !n.pickup && !n.signed).length);
+  readonly readyToCharge = computed(
+    () =>
+      this.notes().filter((n) => n.pickup && !n.pickup.payAtOffice && Number(n.pickup.balance) > 0)
+        .length,
+  );
+  readonly todayISO = mexicoDay();
   readonly tabs = computed(() => [
     { title: 'Por firmar', count: this.pending() },
-    { title: 'Firmadas', count: this.notes().length - this.pending() },
+    { title: 'Firmadas', count: this.scheduled().filter((n) => !n.pickup && n.signed).length },
+    {
+      title: 'Recoger',
+      count: this.scheduled().filter((n) => n.pickup && !n.pickup.collected).length,
+    },
   ]);
+  afterPickup(message: string) {
+    this.message.set(message);
+    void this.refresh(true);
+  }
   readonly visible = computed(() => {
     const normalize = (s: string) =>
       s
@@ -58,18 +82,21 @@ export class MiRutaPageComponent {
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '');
     const query = normalize(this.query());
-    return this.notes().filter((note) =>
+    return this.scheduled().filter((note) =>
       query
         ? [note.orderId, note.clientName, note.neighborhood].some(
             (value) => value && normalize(value).includes(query),
           )
-        : note.signed === (this.filter() === 'Firmadas'),
+        : this.filter() === 'Recoger'
+          ? !!note.pickup
+          : !note.pickup && note.signed === (this.filter() === 'Firmadas'),
     );
   });
 
   selectTab(title: string) {
     this.query.set('');
     this.filter.set(title);
+    this.message.set('');
   }
 
   readonly active = signal<DriverNote | null>(null);
@@ -208,7 +235,7 @@ export class MiRutaPageComponent {
   }
 
   startSign(note: DriverNote) {
-    if (note.signed || this.saving()) return;
+    if (note.pickup || note.signed || this.saving()) return;
     this.stopSync();
     this.cameFromPdf = this.mode() === 'pdf';
     this.error.set('');
@@ -312,6 +339,7 @@ export class MiRutaPageComponent {
     const note = this.active();
     if (
       !note ||
+      note.pickup ||
       note.signed ||
       this.saving() ||
       !this.name().trim() ||

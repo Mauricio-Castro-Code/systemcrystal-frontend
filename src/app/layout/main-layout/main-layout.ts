@@ -61,6 +61,7 @@ export class MainLayoutComponent {
     if (url.startsWith('/fletes')) return 'fletes';
     if (url.startsWith('/cotizaciones/nueva')) return 'cotizacion';
     if (url.startsWith('/cotizaciones')) return 'cotizaciones-registro';
+    if (url.startsWith('/pedidos/logistica')) return 'logistica';
     if (url.startsWith('/pedidos/registro')) return 'pedidos-registro';
     if (url.startsWith('/pedidos')) return 'pedidos';
 
@@ -79,6 +80,7 @@ export class MainLayoutComponent {
       route: '/cotizaciones/registro',
     },
     { id: 'pedidos', label: 'Notas Activas', icon: 'clipboard-list', route: '/pedidos' },
+    { id: 'logistica', label: 'Logística', icon: 'truck', route: '/pedidos/logistica' },
     { id: 'pedidos-registro', label: 'Registro', icon: 'file-text', route: '/pedidos/registro' },
     { id: 'fletes', label: 'Flete', icon: 'map-pin', route: '/fletes' },
     {

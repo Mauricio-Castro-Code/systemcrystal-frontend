@@ -9,6 +9,11 @@ export const PEDIDOS_ROUTES: Routes = [
       ),
     children: [
       {
+        path: 'logistica',
+        title: 'Logística',
+        loadComponent: () => import('../logistics/logistics-page').then(m => m.LogisticsPage),
+      },
+      {
         path: 'registro',
         loadComponent: () =>
           import('./pages/note-archive-page/note-archive-page').then(
