@@ -23,6 +23,7 @@ describe('Notas activas', () => {
   const delivered = { ...onRoute, operationalStatus: 'ENTREGADO' };
 
   beforeEach(async () => {
+    vi.useFakeTimers();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -44,7 +45,10 @@ describe('Notas activas', () => {
     http.expectOne(ordersUrl).flush([scheduled, onRoute]);
     await Promise.resolve();
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.useRealTimers();
+    http.verify();
+  });
 
   it('inicia en Programadas y busca en cualquier pestaña sin perder la anterior', () => {
     expect(page.tabs().map((tab) => tab.key)).toEqual([
@@ -83,8 +87,27 @@ describe('Notas activas', () => {
     page.selectFolder('entregado');
     expect(page.filteredRecords()[0].orderId).toBe(onRoute.orderId);
     expect(page.filteredRecords()[0].billingStatus).toBe('POR_COBRAR');
-    await service.refreshDeliveries();
+    const next = service.refreshDeliveries();
+    http.expectOne(ordersUrl + 'deliveries/').flush([onRoute.orderId]);
+    await next;
+    http.expectNone(ordersUrl);
+  });
+
+  it('detecta a los tres segundos una entrega asignada desde otra pantalla', async () => {
+    page.searchControl.setValue('Ana');
+    await vi.advanceTimersByTimeAsync(3000);
+    const check = http.expectOne(ordersUrl + 'deliveries/');
+    await vi.advanceTimersByTimeAsync(3000);
     http.expectNone(ordersUrl + 'deliveries/');
+    check.flush([scheduled.orderId]);
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne(ordersUrl).flush([{ ...scheduled, operationalStatus: 'ENTREGADO' }, onRoute]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page.filteredRecords()[0].operationalStatus).toBe('ENTREGADO');
+    expect(page.searchControl.value).toBe('Ana');
+    expect(page.tabs().map((tab) => tab.count)).toEqual([0, 1, 1, 0]);
+    page.searchControl.setValue('');
+    expect(page.filteredRecords()).toHaveLength(0);
   });
 
   it('evita descargar la lista completa cuando no hay entregas nuevas', async () => {

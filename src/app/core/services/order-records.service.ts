@@ -121,21 +121,25 @@ export class OrderRecordsService {
   private checkingDeliveries = false;
 
   async refreshDeliveries(): Promise<void> {
-    const pending = (record: OrderRecord) =>
-      record.assignedDriver && !record.isCancelled && !record.officeClosed &&
-      record.operationalStatus !== 'ENTREGADO';
-    if (this.checkingDeliveries || this.loadingState() || !this.recordsState().some(pending)) return;
+    if (this.checkingDeliveries || this.loadingState() || !this.loadedState()) return;
 
     const generation = this.sessionState.generation();
     this.checkingDeliveries = true;
     try {
-      const delivered = new Set(await firstValueFrom(
+      const delivered = await firstValueFrom(
         this.http.get<string[]>(`${API_BASE_URL}/orders/deliveries/`, {
           headers: this.requireAuthHeaders(),
+          timeout: 15_000,
         }),
-      ));
+      );
       if (generation !== this.sessionState.generation()) return;
-      if (this.recordsState().some((record) => pending(record) && delivered.has(record.orderId))) {
+      // Otra persona puede haber creado o asignado la nota después de abrir el panel.
+      const known = new Set(
+        this.recordsState()
+          .filter((record) => record.operationalStatus === 'ENTREGADO')
+          .map((record) => record.orderId),
+      );
+      if (delivered.some((folio) => !known.has(folio))) {
         await this.loadOrders(true);
       }
     } catch {

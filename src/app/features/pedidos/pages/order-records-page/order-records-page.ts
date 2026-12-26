@@ -177,7 +177,7 @@ export class OrderRecordsPageComponent implements AfterViewInit {
     // force=true: al entrar/volver a la pantalla siempre revalidamos contra el
     // backend (muestra lo cacheado al instante y refresca en segundo plano).
     void this.orderRecordsService.loadOrders(true);
-    merge(interval(30_000), fromEvent(document, 'visibilitychange'))
+    merge(interval(3_000), fromEvent(document, 'visibilitychange'), fromEvent(window, 'online'))
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         if (!document.hidden && !this.isCollecting() && !this.isImporting()) {
