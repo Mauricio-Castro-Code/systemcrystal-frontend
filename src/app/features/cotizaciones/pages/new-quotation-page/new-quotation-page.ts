@@ -1038,7 +1038,7 @@ export class NewQuotationPageComponent {
       applyTax: quotation.logistics.applyTax,
       securityDeposit: quotation.logistics.securityDeposit,
       discount: quotation.summary.discount,
-      advancePayment: quotation.summary.advancePayment,
+      advancePayment: this.isEditMode ? quotation.summary.advancePayment : 0,
     });
 
     this.restoreDeliveryMethod();

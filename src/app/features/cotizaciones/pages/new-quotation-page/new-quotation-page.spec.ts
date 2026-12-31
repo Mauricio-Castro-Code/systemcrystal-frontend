@@ -198,7 +198,10 @@ describe('Quotation form', () => {
     expect(fixture.nativeElement.textContent).toContain('fecha válida');
   });
 
-  it('opens a quotation copy as a new editable draft without changing or saving the source', async () => {
+  it.each([
+    ['duplicarCotizacionDe', '001COTI-26', 0],
+    ['duplicarDe', '001PED-26', 50],
+  ] as const)('starts %s without the previous advance and saves only the new payment', async (param, id, payment) => {
     const quotation = {
       clientInfo: { fullName: 'Ana', phoneNumber: '5512345678', birthDate: null,
         address: 'Calle 1', neighborhood: 'Centro', reference: '', deliveryInstructions: 'Portón' },
@@ -207,19 +210,25 @@ describe('Quotation form', () => {
       equipmentItems: [{ quantity: 2, equipment: 'Mantel redondo azul', unitPrice: 50, total: 100, productId: 9,
         canonicalProductId: 70, canonicalEquipment: 'Mantel redondo', canonicalColorId: 11, canonicalColor: 'Azul' }],
       summary: { subtotal: 100, freight: 200, taxAmount: 0, securityDeposit: 100,
-        discount: 10, advancePayment: 0, totalEstimated: 400, balanceDue: 390 },
+        discount: 10, advancePayment: 120, totalEstimated: 400, balanceDue: 270 },
     };
     const original = structuredClone(quotation);
     const createDraft = vi.fn().mockResolvedValue({ quotationId: '002COTI-26' });
     TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: {
-      paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({ duplicarCotizacionDe: '001COTI-26' }),
+      paramMap: convertToParamMap({}), queryParamMap: convertToParamMap({ [param]: id }),
     } } });
     TestBed.overrideProvider(QuotationRecordsService, { useValue: {
       loadQuotationById: vi.fn().mockResolvedValue({ quotationId: '001COTI-26', quotation }), createDraft,
     } });
+    TestBed.overrideProvider(OrderRecordsService, { useValue: {
+      loadOrderById: vi.fn().mockResolvedValue({ orderId: id, quotation }),
+    } });
     const fixture = TestBed.createComponent(NewQuotationPageComponent);
     await fixture.whenStable();
     const page = fixture.componentInstance;
+    expect(page.logisticsForm.controls.advancePayment.value).toBe(0);
+    expect(page.summary()).toMatchObject({ advancePayment: 0, balanceDue: 390 });
+    page.logisticsForm.controls.advancePayment.setValue(payment);
     expect(page.clientInfoForm.controls.fullName.value).toBe('Ana');
     expect(page.scheduleForm.controls.eventDate.value).toEqual(new Date(2026, 10, 16));
     expect(page.equipmentRows.at(0).controls.quantity.value).toBe(2);
@@ -237,6 +246,7 @@ describe('Quotation form', () => {
     await page.saveDraft();
     expect(createDraft).toHaveBeenCalledWith({ quotation: expect.objectContaining({
       clientInfo: expect.objectContaining({ fullName: 'Copia' }),
+      summary: expect.objectContaining({ advancePayment: payment, balanceDue: 390 - payment }),
     }) });
     expect(navigate).toHaveBeenCalledWith(['/cotizaciones', '002COTI-26']);
     expect(quotation).toEqual(original);
@@ -379,7 +389,7 @@ describe('Quotation form', () => {
       schedule: { deliveryDate: '2026-12-23', eventDate: '2026-12-24', collectionDate: '2026-12-25' },
       logistics: { freight, securityDeposit: 0, applyTax: false },
       equipmentItems: [],
-      summary: { freight, discount: 0, advancePayment: 0 },
+      summary: { freight, discount: 0, advancePayment: 40 },
     };
     TestBed.overrideProvider(ActivatedRoute, { useValue: { snapshot: {
       paramMap: convertToParamMap({ [param]: '001' }), queryParamMap: convertToParamMap({}),
@@ -391,6 +401,7 @@ describe('Quotation form', () => {
     await fixture.whenStable();
     const page = fixture.componentInstance;
     expect(loadRecord).toHaveBeenCalledWith('001');
+    expect(page.summary().advancePayment).toBe(40);
     expect(page.summary().freight).toBe(freight);
 
     page.freightZones.set([{ id: 1, name: neighborhood, price: 200, notes: '' }]);
